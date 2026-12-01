@@ -9,6 +9,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Icon } from "@/components/ui/icon";
 import { canDeletePhoto } from "@/lib/gallery-actions";
 import { useMediaActions } from "@/components/gallery/use-media-actions";
+import { ManualSaveSheet } from "@/components/gallery/manual-save-sheet";
 
 /**
  * תצוגה מוגדלת של תמונה מהגלריה, עם ניהול למי שרשאי.
@@ -59,6 +60,15 @@ export function PhotoLightbox({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [index, photos.length, onClose, onNavigate]);
+
+  // באייפון: התמונה הפתוחה נמשכת מראש, כדי ש"שמירה לתמונות" תפתח את
+  // הגיליון מהלחיצה עצמה. סרטון לא — הוא עד 50MB, ונמשך רק בלחיצה
+  const { prefetch } = media;
+  const prefetchUrl = photo && !isVideoUrl(photo.url) ? photo.id : null;
+  useEffect(() => {
+    if (prefetchUrl && photo) prefetch([photo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefetchUrl]);
 
   if (!photo) return null;
   // אותה הכרעה כמו במדיניות ה-UPDATE/DELETE (0013). מה שכאן הוא נימוס
@@ -264,6 +274,12 @@ export function PhotoLightbox({
           </p>
         ) : null}
       </div>
+      {media.manualSave ? (
+        <ManualSaveSheet
+          photos={media.manualSave}
+          onClose={media.closeManualSave}
+        />
+      ) : null}
     </div>
   );
 }

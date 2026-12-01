@@ -32,28 +32,39 @@ function fileNameFor(photo: GalleryPhotoRow, albumName: string, n: number) {
   return `${base} ${n}.${extensionOf(photo)}`;
 }
 
-/** מושך את המדיה כקבצים, לפי הסדר באלבום */
-export async function fetchPhotoFiles(
-  photos: GalleryPhotoRow[],
+const mimeByExtension: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+};
+
+/**
+ * פריט אחד כקובץ. ⚠️ סוג ה-MIME חייב להיות אמיתי: ספארי מסרב לשתף
+ * (`canShare` → false) קובץ `application/octet-stream`, ואז לא מופיע
+ * "שמירת תמונה". לכן כשהשרת לא אמר — הסוג נגזר מהסיומת.
+ */
+export async function fetchPhotoFile(
+  photo: GalleryPhotoRow,
   albumName: string,
-  allPhotos: GalleryPhotoRow[],
-  onProgress?: (done: number) => void
-): Promise<File[]> {
-  const files: File[] = [];
-  for (const photo of photos) {
-    const res = await fetch(photo.url);
-    if (!res.ok) throw new Error("לא הצלחנו להביא את הקובץ — ננסה שוב?");
-    const blob = await res.blob();
-    // המספר הוא המיקום באלבום, כדי ששתי הורדות נפרדות לא יתנגשו בשם
-    const n = allPhotos.findIndex((p) => p.id === photo.id) + 1;
-    files.push(
-      new File([blob], fileNameFor(photo, albumName, n), {
-        type: blob.type || "application/octet-stream",
-      })
-    );
-    onProgress?.(files.length);
-  }
-  return files;
+  allPhotos: GalleryPhotoRow[]
+): Promise<File> {
+  const res = await fetch(photo.url);
+  if (!res.ok) throw new Error("לא הצלחנו להביא את הקובץ — ננסה שוב?");
+  const blob = await res.blob();
+  const ext = extensionOf(photo);
+  const type =
+    blob.type && blob.type !== "application/octet-stream"
+      ? blob.type
+      : mimeByExtension[ext] ?? "application/octet-stream";
+  // המספר הוא המיקום באלבום, כדי ששתי הורדות נפרדות לא יתנגשו בשם
+  const n = allPhotos.findIndex((p) => p.id === photo.id) + 1;
+  return new File([blob], fileNameFor(photo, albumName, n), { type });
 }
 
 /**
@@ -84,12 +95,38 @@ export async function downloadFiles(files: File[]) {
  * עם הקבצים — שם מופיע "שמירת N תמונות", והן נכנסות לגלריה. אייפד
  * מדווח על עצמו כ-Mac, ולכן גם הבדיקה של מסך מגע.
  */
-export function savesViaShareSheet(): boolean {
+export function isIOS(): boolean {
   if (typeof navigator === "undefined") return false;
-  const ios =
+  return (
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  return ios && typeof navigator.canShare === "function";
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+export type SaveResult = "shared" | "cancelled" | "needs-tap" | "unsupported";
+
+/**
+ * שמירה לתמונות באייפון — גיליון השיתוף עם הקבצים בלבד.
+ *
+ * ⚠️ אין כאן נפילה ל-`<a download>`: באייפון רק ההורדה **הראשונה**
+ * בסדרה מתבצעת, והיא הולכת ל"קבצים". `unsupported` (כרום לאייפון,
+ * דפדפן בתוך וואטסאפ/אינסטגרם — אין שם שיתוף קבצים) מוביל למסך
+ * "לחיצה ארוכה ← הוספה לתמונות", שעובד בכל דפדפן באייפון.
+ */
+export async function saveViaShareSheet(files: File[]): Promise<SaveResult> {
+  if (typeof navigator.share !== "function") return "unsupported";
+  if (typeof navigator.canShare === "function" && !navigator.canShare({ files }))
+    return "unsupported";
+  try {
+    await navigator.share({ files });
+    return "shared";
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError")
+      return "cancelled";
+    if (err instanceof DOMException && err.name === "NotAllowedError")
+      return "needs-tap";
+    return "unsupported";
+  }
 }
 
 /** האם אפשר לשתף קבצים ממש (גיליון השיתוף של המכשיר) */

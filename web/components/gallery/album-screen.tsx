@@ -27,6 +27,7 @@ import { startNavProgress } from "@/components/ui/navigation-progress";
 import { Icon } from "@/components/ui/icon";
 import { canDeletePhoto, deletePhotos } from "@/lib/gallery-actions";
 import { useMediaActions } from "@/components/gallery/use-media-actions";
+import { ManualSaveSheet } from "@/components/gallery/manual-save-sheet";
 /**
  * אלבום בגלריה: שם שאפשר לתקן, מדיה שכל בן משפחה מוסיף, ותצוגה מוגדלת.
  *
@@ -71,6 +72,12 @@ export function AlbumScreen({
   );
 
   function toggle(id: string) {
+    // באייפון: מתחילים למשוך כבר עכשיו, כדי שגיליון השיתוף ייפתח
+    // מהלחיצה על "שמירה" ולא אחרי המתנה לרשת
+    if (!selectedIds.has(id)) {
+      const photo = photos.find((p) => p.id === id);
+      if (photo) media.prefetch([photo]);
+    }
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -338,13 +345,14 @@ export function AlbumScreen({
                   : `נבחרו ${selected.length}`}
               </span>
               <button
-                onClick={() =>
-                  setSelectedIds(
-                    selected.length === photos.length
-                      ? new Set()
-                      : new Set(photos.map((p) => p.id))
-                  )
-                }
+                onClick={() => {
+                  if (selected.length === photos.length) {
+                    setSelectedIds(new Set());
+                  } else {
+                    media.prefetch(photos);
+                    setSelectedIds(new Set(photos.map((p) => p.id)));
+                  }
+                }}
                 className="inline-flex min-h-11 items-center rounded-card-sm px-2 text-sm font-bold text-brand"
               >
                 {selected.length === photos.length ? "ניקוי" : "בחירת הכל"}
@@ -506,6 +514,13 @@ export function AlbumScreen({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {media.manualSave ? (
+        <ManualSaveSheet
+          photos={media.manualSave}
+          onClose={media.closeManualSave}
+        />
       ) : null}
 
       {openIndex >= 0 ? (
