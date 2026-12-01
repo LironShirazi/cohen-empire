@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { setTestModeCookie } from "@/lib/test-mode";
 
 export type JoinFormState = { error?: string };
 
@@ -22,15 +23,30 @@ export async function verifyGameCode(
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return { error: "צריך להתחבר קודם" };
 
-  const { data: race } = await supabase
+  // is_test נוסף ב-0031. לפני שהמיגרציה חלה העמודה לא קיימת, והשאילתה
+  // נכשלת — נופלים לצורה הישנה כדי שקוד של מירוץ אמיתי ימשיך לעבוד.
+  let race: { id: string; is_test?: boolean } | null = null;
+  const withFlag = await supabase
     .from("races")
-    .select("id, status")
+    .select("id, is_test")
     .eq("game_code", gameCode)
     .in("status", ["open", "live"])
     .maybeSingle();
+  if (withFlag.error) {
+    const plain = await supabase
+      .from("races")
+      .select("id")
+      .eq("game_code", gameCode)
+      .in("status", ["open", "live"])
+      .maybeSingle();
+    race = plain.data;
+  } else {
+    race = withFlag.data;
+  }
 
   if (!race) return { error: "לא נמצא משחק פתוח עם הקוד הזה" };
 
+  await setTestModeCookie(race.is_test === true);
   redirect(`/join/team?code=${gameCode}`);
 }
 
@@ -53,6 +69,13 @@ export async function joinTeam(
   });
 
   if (error) return { error: error.message };
+
+  const { data: race } = await supabase
+    .from("races")
+    .select("is_test")
+    .eq("game_code", gameCode)
+    .maybeSingle();
+  if (race) await setTestModeCookie(race.is_test === true);
 
   redirect("/waiting");
 }

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { CompleteStation } from "@/components/game/complete-station";
 import { BlindArrival } from "@/components/game/blind-arrival";
 import { DistanceMeter } from "@/components/game/distance-meter";
+import { TestArrival } from "@/components/game/test-arrival";
 import { StationReveal } from "@/components/game/station-reveal";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -166,7 +167,9 @@ export function PlayScreen({ state }: { state: GameState }) {
               כשהמתג כבוי השרת מחזיר אותן `null` (0016), ואין דרך
               להציג מד בלי יעד. הכפתור הידני נשאר — הוא הדרך היחידה
               לבקש מהשרת לבדוק הגעה כשאין חץ. */}
-          {station.lat !== null && station.lng !== null && station.radius_m !== null ? (
+          {state.race.is_test ? (
+            <TestArrival teamId={team.id} />
+          ) : station.lat !== null && station.lng !== null && station.radius_m !== null ? (
             <DistanceMeter
               teamId={team.id}
               lat={station.lat}
@@ -177,10 +180,12 @@ export function PlayScreen({ state }: { state: GameState }) {
             <BlindArrival teamId={team.id} />
           )}
 
-          <p className="rounded-card-sm border border-line bg-bg-2 px-3.5 py-3 text-center text-sm text-muted">
-            <Icon name="hidden" size={16} className="me-1 inline align-[-3px]" />
-            המשימה תיחשף רק כשתגיעו פיזית לנקודה
-          </p>
+          {state.race.is_test ? null : (
+            <p className="rounded-card-sm border border-line bg-bg-2 px-3.5 py-3 text-center text-sm text-muted">
+              <Icon name="hidden" size={16} className="me-1 inline align-[-3px]" />
+              המשימה תיחשף רק כשתגיעו פיזית לנקודה
+            </p>
+          )}
         </div>
       </>
     );

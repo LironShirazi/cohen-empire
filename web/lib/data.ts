@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { readTestModeCookie, type TestMode } from "@/lib/test-mode";
 import type { Mentionable } from "@/lib/mentions";
 import type {
   AppStats,
@@ -25,7 +26,7 @@ import type {
 export type PublicRace = Pick<
   Race,
   "id" | "year" | "name" | "starts_at" | "status"
->;
+> & { is_test?: boolean };
 
 /**
  * המשתמש המחובר — פעם אחת לבקשה.
@@ -91,6 +92,28 @@ export async function getFeaturedRace(): Promise<PublicRace | null> {
   return (latest as PublicRace) ?? null;
 }
 
+/**
+ * המירוץ שדף הבית מצייר. במצב בדיקה, אם יש מירוץ בדיקה פתוח או רץ,
+ * הוא מחליף את הספירה — ורק אז. בלי מירוץ בדיקה נשאר המירוץ האמיתי,
+ * והפס הצהוב הוא מה שאומר שהמצב דלוק.
+ */
+export async function getHomeRace(): Promise<PublicRace | null> {
+  if ((await getTestModeState()) === "on") {
+    const active = await getActiveRace();
+    if (active?.is_test) {
+      return {
+        id: active.id,
+        year: active.year,
+        name: active.name,
+        starts_at: active.starts_at,
+        status: active.status,
+        is_test: true,
+      };
+    }
+  }
+  return getFeaturedRace();
+}
+
 /** המירוץ הפעיל שאפשר להצטרף אליו או לשחק בו */
 export async function getActiveRace(): Promise<Race | null> {
   if (!isSupabaseConfigured) return null;
@@ -99,20 +122,25 @@ export async function getActiveRace(): Promise<Race | null> {
     .from("races")
     .select("*")
     .in("status", ["live", "open"])
-    .order("starts_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  return data as Race | null;
+    .order("starts_at", { ascending: true });
+  const rows = (data ?? []) as Race[];
+  const wantTest = (await getTestModeState()) === "on";
+  return rows.find((row) => (row.is_test === true) === wantTest) ?? null;
 }
 
 export type Membership = { team: Team; race: Race };
 
-/** הקבוצה שאני חבר מאושר בה במירוץ הפעיל */
-export async function getMyMembership(): Promise<Membership | null> {
-  if (!isSupabaseConfigured) return null;
+type TeamWithRace = Team & { race: Race };
+
+/**
+ * כל הקבוצות של המשתמש, עם המירוץ שלהן. `cache` כדי שמסך שקורא גם
+ * לחברות וגם למצב הבדיקה לא ישלם על זה פעמיים באותה בקשה.
+ */
+const loadMyTeamRaces = cache(async (): Promise<TeamWithRace[]> => {
+  if (!isSupabaseConfigured) return [];
   const supabase = await createClient();
   const user = await getUser();
-  if (!user) return null;
+  if (!user) return [];
 
   // שתי שאילתות במקום סינון על משאב מקונן — צורת הסינון של PostgREST
   // על embed מקונן שברירית, וכאן מדובר בכמה שורות בודדות ממילא.
@@ -122,7 +150,7 @@ export async function getMyMembership(): Promise<Membership | null> {
     .eq("user_id", user.id);
 
   const teamIds = (memberships ?? []).map((row) => row.team_id as string);
-  if (teamIds.length === 0) return null;
+  if (teamIds.length === 0) return [];
 
   // מאז 0015 יש שני קשרים בין teams ל-races: teams.race_id (המירוץ של
   // הקבוצה) ו-races.winner_team_id (האלופים). בלי `!teams_race_id_fkey`
@@ -133,17 +161,42 @@ export async function getMyMembership(): Promise<Membership | null> {
     .in("id", teamIds);
   if (error) console.error("getMyMembership", error);
 
-  const rows = (data ?? []) as unknown as (Team & { race: Race })[];
+  return (data ?? []) as unknown as TeamWithRace[];
+});
+
+/**
+ * עוגיית הבדיקה, אלא אם המשתמש חבר במירוץ אמיתי שכבר רץ — אז הבדיקה
+ * מושעית כדי שיום המירוץ לא ייפתח על קבוצת החזרות.
+ */
+export const getTestModeState = cache(async (): Promise<TestMode> => {
+  if (!(await readTestModeCookie())) return "off";
+  const rows = await loadMyTeamRaces();
+  const realLive = rows.some(
+    (row) => row.race && row.race.is_test !== true && row.race.status === "live",
+  );
+  return realLive ? "suspended" : "on";
+});
+
+/** הקבוצה שאני חבר מאושר בה במירוץ הפעיל */
+export async function getMyMembership(): Promise<Membership | null> {
+  const rows = await loadMyTeamRaces();
+  const wantTest = (await getTestModeState()) === "on";
 
   // מסורת של 20+ שנה — לאותו אדם יהיו קבוצות בכמה מירוצים. תמיד
   // מחזירים את זה שרלוונטי עכשיו: קודם מירוץ שרץ, אחר כך אחד שפתוח
-  // להצטרפות, ורק אז האחרון שהסתיים.
+  // להצטרפות, ורק אז האחרון שהסתיים. מירוץ בדיקה נכנס לכאן רק כשמצב
+  // הבדיקה דלוק, כדי שחברות בשניהם לא תערבב ביניהם.
   const rank: Record<string, number> = { live: 0, open: 1, finished: 2 };
   const playable = rows
-    .filter((row) => row.race && row.race.status in rank)
+    .filter(
+      (row) =>
+        row.race &&
+        (row.race.is_test === true) === wantTest &&
+        row.race.status in rank,
+    )
     .sort(
       (a, b) =>
-        rank[a.race.status] - rank[b.race.status] || b.race.year - a.race.year
+        rank[a.race.status] - rank[b.race.status] || b.race.year - a.race.year,
     )[0];
 
   if (!playable) return null;
@@ -165,10 +218,11 @@ export async function getMyJoinRequest(): Promise<
     .select("*, team:teams(*), race:races(*)")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(10);
 
-  return data as (JoinRequest & { team: Team; race: Race }) | null;
+  const wantTest = (await getTestModeState()) === "on";
+  const rows = (data ?? []) as (JoinRequest & { team: Team; race: Race })[];
+  return rows.find((row) => (row.race?.is_test === true) === wantTest) ?? null;
 }
 
 /**
@@ -358,9 +412,12 @@ export async function getWinnersRace(): Promise<Race | null> {
     .select("*")
     .in("status", ["finished", "archived"])
     .order("year", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return (data as Race | null) ?? null;
+    .limit(20);
+  const wantTest = (await getTestModeState()) === "on";
+  const rows = (data ?? []) as Race[];
+  // שנת בדיקה היא 9000+, ואם ניקח פשוט את השנה הגבוהה היא תסתיר
+  // מירוץ אמיתי שכבר נגמר.
+  return rows.find((row) => (row.is_test === true) === wantTest) ?? null;
 }
 
 export async function getRace(raceId: string): Promise<Race | null> {

@@ -7,7 +7,7 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  getFeaturedRace,
+  getHomeRace,
   getMyAdminRaces,
   getMyJoinRequest,
   getMyMembership,
@@ -46,7 +46,7 @@ export default async function Home() {
 
   const [race, membership, request, adminRaces, profile, quote, storyFeed, lockedStories] =
     await Promise.all([
-      getFeaturedRace(),
+      getHomeRace(),
       user ? getMyMembership() : null,
       user ? getMyJoinRequest() : null,
       user ? getMyAdminRaces() : [],

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CreateRaceForm } from "@/components/admin/create-race-form";
+import { CreateTestRaceForm } from "@/components/admin/create-test-race-form";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { AdminBody, AdminHeader } from "@/components/admin/admin-header";
@@ -38,14 +39,16 @@ export default async function AdminHomePage() {
             <Card className="flex items-center gap-3">
               <div>
                 <p className="font-display text-xl">{race.name}</p>
-                <p className="text-sm text-muted">שנת {race.year}</p>
+                <p className="text-sm text-muted">
+                  {race.is_test ? "מירוץ בדיקה" : `שנת ${race.year}`}
+                </p>
               </div>
-              <Chip
-                className="ms-auto"
-                tone={race.status === "live" ? "brand" : "muted"}
-              >
-                {raceStatusLabel[race.status]}
-              </Chip>
+              <span className="ms-auto flex items-center gap-2">
+                {race.is_test ? <Chip tone="yellow">בדיקה</Chip> : null}
+                <Chip tone={race.status === "live" ? "brand" : "muted"}>
+                  {raceStatusLabel[race.status]}
+                </Chip>
+              </span>
             </Card>
           </Link>
         ))}
@@ -77,6 +80,14 @@ export default async function AdminHomePage() {
             <Card className="flex flex-col gap-4">
               <h2 className="font-display text-h2">מירוץ חדש</h2>
               <CreateRaceForm />
+            </Card>
+
+            <Card className="flex flex-col gap-4">
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-h2">מירוץ בדיקה</h2>
+                <Chip tone="yellow">לא המירוץ האמיתי</Chip>
+              </div>
+              <CreateTestRaceForm />
             </Card>
           </>
         ) : (
