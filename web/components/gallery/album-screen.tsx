@@ -471,45 +471,44 @@ export function AlbumScreen({
                 {media.error ?? media.notice}
               </p>
             ) : null}
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                className="flex-1 px-2"
+            {/* סרגל כלים עדין ולא שלושה כפתורי 60px: בשלוש עמודות על
+                402px כפתור מלא לא מכיל "שמירה לתמונות" — הטקסט נשבר
+                והמחיקה נדחקה אל מחוץ למסך. אייקון מעל תווית, כמו
+                בסרגל של אפליקציית התמונות */}
+            <div className="grid grid-cols-3 gap-1">
+              <ToolbarButton
+                icon="download"
                 disabled={selected.length === 0 || !!media.busy || !!busy}
                 onClick={() => void media.download(selected)}
               >
-                <Icon name="download" />
                 {media.busy ?? media.downloadLabel}
-              </Button>
+              </ToolbarButton>
               {media.pendingShare ? (
-                <Button
-                  variant="accent"
-                  className="flex-1 px-2"
+                <ToolbarButton
+                  icon="share"
+                  highlight
                   onClick={() => void media.sharePending()}
                 >
-                  <Icon name="share" />
                   {media.pendingLabel}
-                </Button>
+                </ToolbarButton>
               ) : (
-                <Button
-                  variant="secondary"
-                  className="flex-1 px-2"
+                <ToolbarButton
+                  icon="share"
                   disabled={selected.length === 0 || !!media.busy || !!busy}
                   onClick={() => void media.share(selected)}
                 >
-                  <Icon name="share" />
                   שיתוף
-                </Button>
+                </ToolbarButton>
               )}
               {deletable.length > 0 ? (
-                <Button
-                  className="flex-1 px-2"
+                <ToolbarButton
+                  icon="trash"
+                  danger
                   disabled={!!media.busy || !!busy}
                   onClick={() => void deleteSelected()}
                 >
-                  <Icon name="trash" />
                   מחיקה{deletable.length > 1 ? ` (${deletable.length})` : ""}
-                </Button>
+                </ToolbarButton>
               ) : null}
             </div>
           </div>
@@ -540,5 +539,39 @@ export function AlbumScreen({
         />
       ) : null}
     </>
+  );
+}
+
+/** כפתור בסרגל הבחירה: אייקון מעל תווית קצרה, בלי מסגרת כבדה */
+function ToolbarButton({
+  icon,
+  danger,
+  highlight,
+  disabled,
+  onClick,
+  children,
+}: {
+  icon: "download" | "share" | "trash";
+  danger?: boolean;
+  highlight?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-card-sm px-1 py-1.5 text-sm font-bold active:bg-bg-2 disabled:opacity-40 ${
+        highlight
+          ? "bg-yellow text-ink"
+          : danger
+            ? "text-brand"
+            : "text-ink"
+      }`}
+    >
+      <Icon name={icon} size={22} />
+      <span className="max-w-full truncate">{children}</span>
+    </button>
   );
 }
