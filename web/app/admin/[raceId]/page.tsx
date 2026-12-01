@@ -53,7 +53,11 @@ export default async function RaceDashboardPage(
       <AdminHeader
         title={race.name}
         back="/admin"
-        meta={raceStatusLabel[race.status]}
+        meta={
+          race.is_test
+            ? `בדיקה · ${raceStatusLabel[race.status]}`
+            : raceStatusLabel[race.status]
+        }
         status={race.status}
         size="wide"
       />

@@ -44,6 +44,42 @@ export async function createRaceAction(
   redirect(`/admin/${(data as Race).id}`);
 }
 
+/**
+ * מירוץ בדיקה. השנה נקבעת בשרת (9000+) והסטטוס נפתח כטיוטה,
+ * כמו מירוץ אמיתי — כדי שהחזרה תעבור את אותם כפתורים.
+ */
+export async function createTestRaceAction(
+  _prev: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const name = String(formData.get("name") ?? "").trim() || "מירוץ בדיקה";
+  const startsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_race", {
+    p_year: 9000,
+    p_name: name,
+    p_starts_at: startsAt,
+    p_start_lat: null,
+    p_start_lng: null,
+    p_is_test: true,
+  });
+
+  if (error) {
+    const missing =
+      error.message.includes("schema cache") ||
+      error.message.includes("Could not find the function") ||
+      error.message.includes("PGRST202");
+    return {
+      error: missing
+        ? "מירוץ בדיקה עדיין לא הופעל בבסיס הנתונים. צריך להחיל את מיגרציה 0031."
+        : error.message,
+    };
+  }
+
+  redirect(`/admin/${(data as Race).id}`);
+}
+
 export async function setRaceStatusAction(raceId: string, status: RaceStatus) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_race_status", {

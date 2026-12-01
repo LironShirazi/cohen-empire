@@ -3,6 +3,7 @@ import { Rubik, Secular_One } from "next/font/google";
 import Script from "next/script";
 import { Suspense } from "react";
 import { PageViewTracker } from "@/components/analytics/page-view-tracker";
+import { TestModeBanner } from "@/components/game/test-mode-banner";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { ConfirmProvider } from "@/components/ui/confirm";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
@@ -77,6 +78,9 @@ export default function RootLayout({
             `useSearchParams` בלעדיו מוציא כל ראוט סטטי מרינדור מוקדם */}
         <Suspense fallback={null}>
           <NavigationProgress />
+        </Suspense>
+        <Suspense fallback={null}>
+          <TestModeBanner />
         </Suspense>
         {/* באנר ההתראות חייב לחיות מעל כל מסך, גם "מהלך המשחק"
             (docs/02 §3.8) — לכן הוא כאן ולא בתוך הצ'אט */}
