@@ -76,6 +76,22 @@ export async function downloadFiles(files: File[]) {
   }
 }
 
+/**
+ * אייפון/אייפד: "הורדה" היא גיליון השיתוף ולא `<a download>`.
+ *
+ * ⚠️ בספארי ב-iOS הורדה נשמרת תמיד באפליקציית "קבצים", ואין לדף ווב
+ * שום דרך לכתוב ישירות לתמונות. הדרך היחידה היא `navigator.share`
+ * עם הקבצים — שם מופיע "שמירת N תמונות", והן נכנסות לגלריה. אייפד
+ * מדווח על עצמו כ-Mac, ולכן גם הבדיקה של מסך מגע.
+ */
+export function savesViaShareSheet(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return ios && typeof navigator.canShare === "function";
+}
+
 /** האם אפשר לשתף קבצים ממש (גיליון השיתוף של המכשיר) */
 export function canShareFiles(files: File[]): boolean {
   return (

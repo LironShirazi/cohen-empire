@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { GalleryPhotoRow } from "@/lib/data";
 import {
   downloadFiles,
+  canShareFiles,
   fetchPhotoFiles,
+  savesViaShareSheet,
   shareFilesNow,
   type ShareResult,
 } from "@/lib/gallery-actions";
@@ -26,7 +28,14 @@ export function useMediaActions(
   const [pendingShare, setPendingShare] = useState<{
     files: File[];
     photos: GalleryPhotoRow[];
+    save: boolean;
   } | null>(null);
+  // נקרא מה-userAgent, ולכן רק בדפדפן — בשרת "הורדה", בלי hydration mismatch
+  const saveToPhotos = useSyncExternalStore(
+    () => () => {},
+    savesViaShareSheet,
+    () => false
+  );
 
   async function load(photos: GalleryPhotoRow[], verb: string) {
     setError(null);
@@ -38,15 +47,27 @@ export function useMediaActions(
     });
   }
 
-  function report(result: ShareResult, files: File[], photos: GalleryPhotoRow[]) {
-    if (result === "needs-tap") setPendingShare({ files, photos });
+  function report(
+    result: ShareResult,
+    files: File[],
+    photos: GalleryPhotoRow[],
+    save = false
+  ) {
+    if (result === "needs-tap") setPendingShare({ files, photos, save });
     if (result === "copied") setNotice("הקישורים הועתקו — אפשר להדביק בוואטסאפ");
   }
 
   async function download(photos: GalleryPhotoRow[]) {
     if (photos.length === 0) return false;
     try {
-      const files = await load(photos, "מוריד");
+      const files = await load(photos, saveToPhotos ? "מכין" : "מוריד");
+      // באייפון: גיליון השיתוף, שם "שמירת תמונות" שומר ישר לגלריה
+      if (saveToPhotos && canShareFiles(files)) {
+        setBusy(null);
+        const result = await shareFilesNow(files, photos);
+        report(result, files, photos, true);
+        return result === "shared";
+      }
       await downloadFiles(files);
       return true;
     } catch (err) {
@@ -75,11 +96,11 @@ export function useMediaActions(
 
   async function sharePending() {
     if (!pendingShare) return false;
-    const { files, photos } = pendingShare;
+    const { files, photos, save } = pendingShare;
     setPendingShare(null);
     try {
       const result = await shareFilesNow(files, photos);
-      report(result, files, photos);
+      report(result, files, photos, save);
       return result === "shared";
     } catch (err) {
       setError(err instanceof Error ? err.message : "השיתוף נכשל — ננסה שוב?");
@@ -92,6 +113,10 @@ export function useMediaActions(
     error,
     notice,
     pendingShare: !!pendingShare,
+    /** מה הכפתור השני אומר: "לשמירה" אחרי הורדה, "לשיתוף" אחרי שיתוף */
+    pendingLabel: pendingShare?.save ? "מוכן — לשמירה" : "מוכן — לשיתוף",
+    /** באייפון ההורדה שומרת לתמונות, וזה מה שהכפתור אומר */
+    downloadLabel: saveToPhotos ? "שמירה לתמונות" : "הורדה",
     download,
     share,
     sharePending,
