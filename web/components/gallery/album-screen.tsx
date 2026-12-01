@@ -471,7 +471,7 @@ export function AlbumScreen({
                 onClick={() => void media.download(selected)}
               >
                 <Icon name="download" />
-                {media.busy ?? "הורדה"}
+                {media.busy ?? media.downloadLabel}
               </Button>
               {media.pendingShare ? (
                 <Button
@@ -480,7 +480,7 @@ export function AlbumScreen({
                   onClick={() => void media.sharePending()}
                 >
                   <Icon name="share" />
-                  מוכן — לשיתוף
+                  {media.pendingLabel}
                 </Button>
               ) : (
                 <Button

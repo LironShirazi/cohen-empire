@@ -208,7 +208,7 @@ export function PhotoLightbox({
                 onClick={() => void media.download([photo])}
               >
                 <Icon name="download" />
-                {media.busy ?? "הורדה"}
+                {media.busy ?? media.downloadLabel}
               </Button>
               {media.pendingShare ? (
                 <Button
@@ -217,7 +217,7 @@ export function PhotoLightbox({
                   onClick={() => void media.sharePending()}
                 >
                   <Icon name="share" />
-                  מוכן — לשיתוף
+                  {media.pendingLabel}
                 </Button>
               ) : (
                 <Button
