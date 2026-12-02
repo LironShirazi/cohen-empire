@@ -159,6 +159,19 @@ export type TeamLocation = {
 };
 
 /**
+ * המיקום האחרון של שחקן אחד בקבוצה (0032) — מה שהמפה של המנהל
+ * מציירת כעיגול. תצוגה בלבד, כמו `TeamLocation`.
+ */
+export type MemberLocation = {
+  team_id: string;
+  user_id: string;
+  lat: number;
+  lng: number;
+  accuracy_m: number | null;
+  updated_at: string;
+};
+
+/**
  * עלה בעץ המשפחתי (docs/03, docs/06 §4). הטבלה קיימת מ-0001 אבל
  * נפתחה לכתיבה רק ב-0010, כשהעץ עבר מ-localStorage ל-Supabase.
  *

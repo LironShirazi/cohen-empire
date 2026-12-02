@@ -243,6 +243,7 @@ supabase/migrations/0007_phase2_broadcast.sql        admin_broadcast()
 
 ```
 supabase/migrations/0008_phase2_live_map.sql  team_locations + report_team_location
+supabase/migrations/0032_member_locations.sql member_locations — מיקום לכל שחקן
 web/components/game/location-reporter.tsx     דיווח מהמשתתף (מסך המשחק)
 web/components/admin/live-map.tsx             המפה עצמה (Leaflet)
 ```
@@ -252,7 +253,15 @@ web/components/admin/live-map.tsx             המפה עצמה (Leaflet)
 מול הרדיוס (docs/02 §3.1). מי שיחשב מרחק מהטבלה הזו עוקף את האימות —
 כאן נשמר מה שהמכשיר דיווח, בלי הצלבה מול שום דבר.
 
-שורה אחת לקבוצה, לא שובל (הנימוק ב-docs/02 §3.9). הקריאה היא למנהל
+**עיגול לכל שחקן, לא לכל קבוצה** (0032): `member_locations` שומרת
+שורה ל-(קבוצה, שחקן) ו-`team_locations` ממשיכה להתעדכן לצידה. העיגול
+בצבע הקבוצה, באמצע האות של השחקן ובפינה תג עם האות של הקבוצה. לחיצה
+(על העיגול או על השם ברשימה שמתחת) מקרבת לרדיוס של 1000 מ' ופותחת
+חלון: שם, קבוצה, מתי עודכן, ומי מהקבוצה באותה נקודה. ⚠️ הסמנים
+**מתעדכנים במקומם** ולא נמחקים בכל רענון (8 שניות) — אחרת החלון שנפתח
+נסגר מתחת לאצבע. בלי 0032 `getPlayerLocations` נופלת לשורה לקבוצה.
+
+עדיין לא שובל (הנימוק ב-docs/02 §3.9). הקריאה היא למנהל
 התורן בלבד ב-RLS — משתתף שרואה איפה כולם הורג את המתח שהלידרבורד נבנה
 במיוחד כדי לשמור (docs/02 §3.3).
 

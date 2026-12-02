@@ -18,6 +18,7 @@ erDiagram
     teams ||--o{ join_requests : ""
     profiles ||--o{ join_requests : ""
     teams ||--o| team_locations : "מיקום אחרון"
+    teams ||--o{ member_locations : "מיקום לכל שחקן"
     teams ||--o{ messages : "צ'אט"
     messages ||--o{ notifications : "אזכור ⇐ התראה"
     profiles ||--o{ notifications : ""
@@ -130,6 +131,21 @@ erDiagram
 | updated_at | timestamptz | נקבע בשרת; המפה מדהה מיקום ישן מ-10 דק' |
 
 קריאה: מנהל תורן של המירוץ בלבד. כתיבה: רק דרך `report_team_location`.
+
+### `member_locations` — המיקום האחרון של כל שחקן (0032)
+
+שורה אחת ל-(קבוצה, שחקן), נדרסת בכל דיווח של אותו שחקן — עדיין לא
+שובל. זה מה שמפת המנהל מציירת: עיגול לכל שחקן, ובלחיצה — מי הוא.
+`report_team_location` כותבת לשתי הטבלאות באותה קריאה.
+
+| שדה | סוג | הערות |
+|---|---|---|
+| team_id | uuid FK | PK יחד עם user_id |
+| user_id | uuid FK → profiles | השחקן שדיווח |
+| lat, lng, accuracy_m | float | מה שהמכשיר דיווח |
+| updated_at | timestamptz | נקבע בשרת |
+
+קריאה: מנהל תורן בלבד. כתיבה: רק דרך `report_team_location`.
 
 ### `messages` — צ'אט קבוצתי
 
