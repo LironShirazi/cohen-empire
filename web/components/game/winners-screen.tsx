@@ -260,7 +260,10 @@ export function WinnersScreen({
             </Button>
           </Link>
           <Link href="/hall-of-fame">
-            <Button variant="secondary" className="w-full">
+            <Button
+              variant="secondary"
+              className="w-full !border-gold !bg-transparent !text-gold-lite hover:!bg-[color-mix(in_srgb,var(--gold-lite)_16%,transparent)] active:!bg-[color-mix(in_srgb,var(--gold-lite)_22%,transparent)]"
+            >
               <Icon name="hall" size={22} />
               היכל התהילה
             </Button>
