@@ -18,6 +18,7 @@ import type {
   RaceResultRow,
   Station,
   Team,
+  MemberLocation,
   TeamLocation,
   TeamMember,
 } from "@/lib/supabase/types";
@@ -727,35 +728,91 @@ export async function getMentionables(
 }
 
 /**
- * המיקום האחרון של כל קבוצה, לתצוגה במפה של המנהל (docs/04 §4).
- * ה-RLS (0008) מחזיר שורות רק למנהל התורן של המירוץ — למשתתף
- * תמיד תחזור רשימה ריקה, וזה מכוון.
+ * המיקום האחרון של כל שחקן בכל קבוצה, לתצוגה במפה של המנהל
+ * (docs/04 §4). ה-RLS (0008, 0032) מחזיר שורות רק למנהל התורן של
+ * המירוץ — למשתתף תמיד תחזור רשימה ריקה, וזה מכוון.
+ *
+ * כל שורה היא שחקן (0032). אם המיגרציה עוד לא הוחלה — נופלים לשורה
+ * אחת לקבוצה מ-`team_locations`, משויכת למי שדיווח אחרון.
  */
-export type TeamOnMap = {
+export type PlayerOnMap = {
   team: Pick<Team, "id" | "name" | "color" | "animal">;
-  location: TeamLocation;
+  player: { id: string | null; name: string };
+  location: Pick<MemberLocation, "lat" | "lng" | "accuracy_m" | "updated_at">;
 };
 
-export async function getTeamLocations(raceId: string): Promise<TeamOnMap[]> {
+export async function getPlayerLocations(
+  raceId: string
+): Promise<PlayerOnMap[]> {
   if (!isSupabaseConfigured) return [];
   const supabase = await createClient();
 
   const teams = await getRaceTeams(raceId);
   if (teams.length === 0) return [];
-
-  const { data } = await supabase
-    .from("team_locations")
-    .select("*")
-    .in(
-      "team_id",
-      teams.map((team) => team.id)
-    );
-
+  const teamIds = teams.map((team) => team.id);
   const byTeam = new Map(teams.map((team) => [team.id, team]));
 
-  return ((data ?? []) as TeamLocation[]).flatMap((location) => {
-    const team = byTeam.get(location.team_id);
-    return team ? [{ team, location }] : [];
+  type MemberRow = MemberLocation & {
+    profile: { full_name: string | null } | null;
+  };
+  const members = await supabase
+    .from("member_locations")
+    .select("*, profile:profiles(full_name)")
+    .in("team_id", teamIds);
+
+  if (!members.error) {
+    return ((members.data ?? []) as unknown as MemberRow[]).flatMap((row) => {
+      const team = byTeam.get(row.team_id);
+      if (!team) return [];
+      return [
+        {
+          team,
+          player: {
+            id: row.user_id,
+            name: row.profile?.full_name?.trim() || "שחקן/ית",
+          },
+          location: row,
+        },
+      ];
+    });
+  }
+
+  console.error("member_locations:", members.error.message);
+
+  const { data, error } = await supabase
+    .from("team_locations")
+    .select("*")
+    .in("team_id", teamIds);
+  if (error) console.error("team_locations:", error.message);
+  const rows = (data ?? []) as TeamLocation[];
+
+  const reporterIds = [
+    ...new Set(rows.flatMap((row) => (row.reported_by ? [row.reported_by] : []))),
+  ];
+  const names = new Map<string, string>();
+  if (reporterIds.length > 0) {
+    const { data: profiles } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", reporterIds);
+    for (const profile of (profiles ?? []) as Pick<Profile, "id" | "full_name">[]) {
+      if (profile.full_name?.trim()) names.set(profile.id, profile.full_name.trim());
+    }
+  }
+
+  return rows.flatMap((row) => {
+    const team = byTeam.get(row.team_id);
+    if (!team) return [];
+    return [
+      {
+        team,
+        player: {
+          id: row.reported_by,
+          name: (row.reported_by && names.get(row.reported_by)) || "שחקן/ית",
+        },
+        location: row,
+      },
+    ];
   });
 }
 

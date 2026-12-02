@@ -11,7 +11,7 @@ import {
   getRace,
   getRaceStations,
   getRaceTeams,
-  getTeamLocations,
+  getPlayerLocations,
   getTeamPositions,
   getUser,
   isRaceAdmin,
@@ -35,7 +35,7 @@ export default async function AdminLivePage(
       getTeamPositions(raceId),
       getLeaderboard(raceId),
       getRaceTeams(raceId),
-      getTeamLocations(raceId),
+      getPlayerLocations(raceId),
       getRaceStations(raceId),
     ]);
 
@@ -56,7 +56,7 @@ export default async function AdminLivePage(
         ) : null}
 
         <h2 className="font-display text-h2">איפה כולם עכשיו</h2>
-        <LiveMap teams={locations} stations={stations} />
+        <LiveMap players={locations} stations={stations} />
 
         <BroadcastForm
           raceId={raceId}
