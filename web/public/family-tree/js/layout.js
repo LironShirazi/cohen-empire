@@ -150,10 +150,43 @@
       .sort((a, b) => Math.min(...a.members.map((m) => m.sortOrder)) - Math.min(...b.members.map((m) => m.sortOrder)));
     const roots0 = unitsSorted.filter((u) => parentUnitsOf(u).length === 0);
     const gen = new Map();
-    for (const start of [...roots0, ...unitsSorted]) {
-      if (gen.has(start)) continue;
-      const comp = [start];
-      gen.set(start, 0);
+    /* העוגן: יחידת הזוג המרכזי (is_root — סבא אורגני וסבתא טראקי). השושלת
+       שלו נקבעת קודם, במסלול הארוך ביותר למעלה ולמטה, כך שהיא עקבית בעצמה
+       גם כשיש נישואי בני דודים בין האבות. בלי זה BFS נותן לאב משותף את
+       המסלול הקצר, הדחיפה למטה מורידה את כל צד אחד בשורה, והצד השני (הורי
+       סבתא טראקי) נשאר שורה גבוה מדי. */
+    const center = unitsSorted.find((u) => u.members.some((m) => m.isRoot));
+    if (center) {
+      gen.set(center, 0);
+      const relax = (dir) => {
+        const set = [center];
+        for (let i = 0; i < set.length; i++) {
+          const u = set[i];
+          const next = dir < 0 ? parentUnitsOf(u) : u.kids.map((c) => unitOf[c.id]);
+          for (const v of next) {
+            const g = gen.get(u) + dir;
+            if (!gen.has(v)) { gen.set(v, g); set.push(v); }
+            else if (dir < 0 ? g < gen.get(v) : g > gen.get(v)) {
+              gen.set(v, g);
+              set.push(v); // עדכון — מפיצים הלאה
+            }
+          }
+          if (set.length > units.length * units.length) break; // מעגל — לא אמור לקרות
+        }
+      };
+      relax(-1);
+      relax(1);
+    }
+    for (const start of [...gen.keys(), ...roots0, ...unitsSorted]) {
+      const comp = [];
+      if (gen.has(start)) {
+        // שאר הרכיב של העוגן מתפשט ממה שכבר נקבע
+        if (start !== center) continue;
+        comp.push(...gen.keys());
+      } else {
+        gen.set(start, 0);
+        comp.push(start);
+      }
       for (let i = 0; i < comp.length; i++) {
         const u = comp[i];
         const g = gen.get(u);
