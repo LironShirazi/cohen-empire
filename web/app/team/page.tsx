@@ -15,6 +15,7 @@ import {
   getUser,
   hasFinishedRoute,
 } from "@/lib/data";
+import { concealStationUntilLive } from "@/lib/game-state";
 import { createClient } from "@/lib/supabase/server";
 import type { GameState } from "@/lib/supabase/types";
 import { Icon } from "@/components/ui/icon";
@@ -37,7 +38,9 @@ export default async function TeamPage() {
     supabase.rpc("get_team_state", { p_team_id: team.id }),
   ]);
 
-  const state = stateResult.error ? null : (stateResult.data as GameState);
+  const state = stateResult.error
+    ? null
+    : concealStationUntilLive(stateResult.data as GameState);
   const myRank = rows.find((row) => row.team_id === team.id)?.rank;
 
   // ⚠️ **לא** "יש אלופים" אלא "מותר לי לדעת שיש אלופים" (docs/02 §3.11):
@@ -52,15 +55,21 @@ export default async function TeamPage() {
   const playNote =
     state === null
       ? race.name
-      : state.state === "finished"
-        ? "המסלול שלכם הושלם"
-        : state.state === "no_stations"
-          ? "המירוץ עוד בהכנות"
-          : state.state === "awaiting_approval"
-            ? "ממתינים לאישור המנהל"
-            : state.station
-              ? `${state.state === "clue" ? "בדרך לתחנה" : "תחנה"} ${state.station.position}`
-              : race.name;
+      : state.state === "not_started" ||
+          race.status === "draft" ||
+          race.status === "open"
+        ? "המירוץ עוד בהכנות"
+        : state.state === "finished"
+          ? "המסלול שלכם הושלם"
+          : state.state === "no_stations"
+            ? "המירוץ עוד בהכנות"
+            : state.state === "awaiting_approval"
+              ? "ממתינים לאישור המנהל"
+              : race.status === "finished" || race.status === "archived"
+                ? "המירוץ נסגר"
+                : state.station
+                  ? `${state.state === "clue" ? "בדרך לתחנה" : "תחנה"} ${state.station.position}`
+                  : race.name;
 
   return (
     <main className="relative flex flex-1 flex-col">
@@ -80,7 +89,7 @@ export default async function TeamPage() {
           </Link>
         ) : null}
 
-        <Link href="/team/play">
+        <Link href="/team/play" prefetch={false}>
           <Button
             variant={showWinners ? "secondary" : "primary"}
             className="min-h-[88px] w-full flex-col gap-0.5 text-2xl"

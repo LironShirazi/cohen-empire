@@ -6,26 +6,37 @@ import { WinnerWatcher } from "@/components/game/winner-watcher";
 import { Card } from "@/components/ui/card";
 import { PageHeader, PageShell } from "@/components/ui/page";
 import { getMyMembership, getUser } from "@/lib/data";
+import { concealStationUntilLive } from "@/lib/game-state";
 import { createClient } from "@/lib/supabase/server";
 import type { GameState } from "@/lib/supabase/types";
 
-export default async function PlayPage() {
+export default async function PlayPage(props: PageProps<"/team/play">) {
+  const { back } = await props.searchParams;
   const user = await getUser();
-  if (!user) redirect("/join");
+  const membership = user ? await getMyMembership() : null;
 
-  const membership = await getMyMembership();
-  if (!membership) redirect("/join");
+  // חבר מאושר נשאר כאן — גם ברענון וגם בהקלדת הכתובת.
+  // אם הבקשה הראשונה לא רואה סשן, /join שולח חברים ל-/team ומאבד
+  // את המסך. ?next=play מחזיר לכאן; ?back=1 שובר לולאה אם החברות
+  // עדיין לא נראית.
+  if (!user || !membership) {
+    redirect(back === "1" ? "/join" : "/join?next=play");
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_team_state", {
     p_team_id: membership.team.id,
   });
 
-  const state = error ? null : (data as GameState);
-  // מדווחים מיקום כל עוד המירוץ באמת רץ מבחינת הקבוצה — לא אחרי
+  const state = error ? null : concealStationUntilLive(data as GameState);
+  // מדווחים מיקום רק כשהמירוץ באמת רץ — לא בזמן ההכנות, לא אחרי
   // שסיימו הכל ולא לפני שיש תחנות
   const tracking =
-    state !== null && state.state !== "finished" && state.state !== "no_stations";
+    membership.race.status === "live" &&
+    state !== null &&
+    state.state !== "finished" &&
+    state.state !== "no_stations" &&
+    state.state !== "not_started";
 
   const raceOpen =
     membership.race.status !== "finished" && membership.race.status !== "archived";

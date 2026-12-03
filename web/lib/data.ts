@@ -543,6 +543,8 @@ export type TeamPosition = {
   station: Pick<Station, "id" | "name"> | null;
   position: number | null;
   arrived: boolean;
+  /** התמונה האחרונה שצורפה, מכל סוג השלמה — לא רק מתור האישורים */
+  proofUrl: string | null;
 };
 
 export async function getTeamPositions(raceId: string): Promise<TeamPosition[]> {
@@ -562,7 +564,9 @@ export async function getTeamPositions(raceId: string): Promise<TeamPosition[]> 
 
   const { data: progress } = await supabase
     .from("team_progress")
-    .select("team_id, station_id, arrived_at, completed_at")
+    .select(
+      "team_id, station_id, arrived_at, completed_at, approval_requested_at, proof_url"
+    )
     .in(
       "team_id",
       teams.map((team) => team.id)
@@ -580,6 +584,8 @@ export async function getTeamPositions(raceId: string): Promise<TeamPosition[]> 
     station_id: string;
     arrived_at: string | null;
     completed_at: string | null;
+    approval_requested_at: string | null;
+    proof_url: string | null;
   }[];
 
   return teams.map((team) => {
@@ -605,8 +611,34 @@ export async function getTeamPositions(raceId: string): Promise<TeamPosition[]> 
       station: current?.station ?? null,
       position: current?.position ?? null,
       arrived,
+      proofUrl: latestProofUrl(
+        progressRows.filter((row) => row.team_id === team.id)
+      ),
     };
   });
+}
+
+/** התמונה האחרונה שצורפה — photo_upload נסגר מיד ולא נכנס לתור האישורים */
+function latestProofUrl(
+  rows: {
+    proof_url: string | null;
+    completed_at: string | null;
+    approval_requested_at: string | null;
+    arrived_at: string | null;
+  }[]
+): string | null {
+  let bestUrl: string | null = null;
+  let bestAt = "";
+  for (const row of rows) {
+    const url = row.proof_url?.trim();
+    if (!url) continue;
+    const at = row.completed_at ?? row.approval_requested_at ?? row.arrived_at ?? "";
+    if (bestUrl === null || at >= bestAt) {
+      bestUrl = url;
+      bestAt = at;
+    }
+  }
+  return bestUrl;
 }
 
 /**

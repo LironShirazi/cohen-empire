@@ -48,11 +48,19 @@ export function StationEditor({
     station?.completion_type ?? "admin_approve"
   );
   const [deleting, startDelete] = useTransition();
+  const [mediaUploading, setMediaUploading] = useState(false);
   const confirm = useConfirm();
 
   return (
     <Card className="flex flex-col gap-3">
-      <form action={action} className="flex flex-col gap-3">
+      <form
+        action={action}
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          // Enter באמצע העלאה היה שומר את התחנה עם ה-URL הישן
+          if (mediaUploading) event.preventDefault();
+        }}
+      >
         {station ? <input type="hidden" name="id" value={station.id} /> : null}
         <input type="hidden" name="lat" value={point.lat} />
         <input type="hidden" name="lng" value={point.lng} />
@@ -85,6 +93,7 @@ export function StationEditor({
         <TaskMediaField
           raceId={raceId}
           defaultUrl={station?.task_content?.media}
+          onUploadingChange={setMediaUploading}
         />
 
         <TextareaField
@@ -160,8 +169,18 @@ export function StationEditor({
         <FormError>{state.error}</FormError>
 
         <div className="flex gap-2">
-          <Button type="submit" disabled={pending} className="flex-1">
-            {pending ? "שומרים…" : station ? "שמירה" : "הוספת תחנה"}
+          <Button
+            type="submit"
+            disabled={pending || mediaUploading}
+            className="flex-1"
+          >
+            {mediaUploading
+              ? "מעלים מדיה…"
+              : pending
+                ? "שומרים…"
+                : station
+                  ? "שמירה"
+                  : "הוספת תחנה"}
           </Button>
           {onDone ? (
             <Button type="button" variant="quiet" onClick={onDone}>

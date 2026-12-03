@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { completeAction } from "@/app/team/actions";
 import { CompleteStation } from "@/components/game/complete-station";
 import { BlindArrival } from "@/components/game/blind-arrival";
 import { DistanceMeter } from "@/components/game/distance-meter";
@@ -17,6 +18,63 @@ import { isVideoUrl } from "@/lib/media";
 import type { CompletionType, GameState } from "@/lib/supabase/types";
 import { Icon, IconTile, FinishFlag, LiveDot, TeamGlyph } from "@/components/ui/icon";
 
+/**
+ * תחנת «מספיק להגיע» שנשארה פתוחה אחרי ההגעה (לפני 0034, או אחרי
+ * «פתח ידנית» ישן). complete_station סוגר את התחנה הנוכחית בלבד,
+ * פעם אחת — קריאה שנייה הייתה סוגרת את הבאה.
+ */
+function AutoAdvance({
+  teamId,
+  stationId,
+}: {
+  teamId: string;
+  stationId: string;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const guard = `auto-advance:${teamId}:${stationId}`;
+
+  const go = useCallback(() => {
+    // Strict Mode מפעיל את האפקט פעמיים. בלי השומר הקריאה השנייה
+    // כבר רואה את התחנה הבאה וסוגרת גם אותה.
+    if (sessionStorage.getItem(guard) === "1") return;
+    sessionStorage.setItem(guard, "1");
+    startTransition(async () => {
+      const result = await completeAction(teamId, null, null);
+      if (!result.ok) {
+        sessionStorage.removeItem(guard);
+        setError(result.error ?? "משהו השתבש");
+      }
+    });
+  }, [guard, teamId]);
+
+  useEffect(() => {
+    go();
+  }, [go]);
+
+  return (
+    <Card className="flex flex-col items-center gap-3 text-center">
+      <WalkingSpinner
+        label={error ? "לא הצלחנו להתקדם" : "הגעתם — עוברים לתחנה הבאה…"}
+        height={88}
+      />
+      {error ? (
+        <>
+          <p className="text-sm font-bold text-brand">{error}</p>
+          <Button
+            onClick={() => {
+              setError(null);
+              go();
+            }}
+          >
+            נסו שוב
+          </Button>
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 const completionNote: Record<CompletionType, string> = {
   admin_approve: "אופן ההשלמה: אישור המנהל התורן",
   secret_code: "אופן ההשלמה: הקוד הסודי שמחכה בתחנה",
@@ -28,13 +86,43 @@ export function PlayScreen({ state }: { state: GameState }) {
   const router = useRouter();
   const { station, team } = state;
 
-  // המנהל עשוי לפתוח משימה ידנית או לאשר אותה מרחוק — בלי הרענון
-  // הזה הקבוצה תישאר תקועה על מסך ישן בלי לדעת שהמצב השתנה
+  // המנהל עשוי לפתוח משימה ידנית, לאשר אותה, או להוציא את המירוץ
+  // לדרך — בלי הרענון הקבוצה תישאר תקועה על מסך ישן
   useEffect(() => {
-    if (state.state !== "awaiting_approval" && state.state !== "clue") return;
+    const waiting =
+      state.state === "not_started" ||
+      state.state === "no_stations" ||
+      state.race.status === "draft" ||
+      state.race.status === "open";
+    if (
+      !waiting &&
+      state.state !== "awaiting_approval" &&
+      state.state !== "clue"
+    ) {
+      return;
+    }
     const timer = setInterval(() => router.refresh(), 12000);
     return () => clearInterval(timer);
-  }, [state.state, router]);
+  }, [state.state, state.race.status, router]);
+
+  // ⚠️ לפני live אין רמז, גם אם השרת הישן החזיר תחנה. 0033 מחזיר
+  // `not_started`; הבדיקה על הסטטוס שומרת על אותו מסך אם המיגרציה
+  // עוד לא הורצה והתחנה עדיין באה בתשובה.
+  if (
+    state.state === "not_started" ||
+    state.race.status === "draft" ||
+    state.race.status === "open"
+  ) {
+    return (
+      <Card className="flex flex-col items-center gap-3 text-center">
+        <IconTile name="flag" size={72} className="bg-bg-2 text-muted" />
+        <h2 className="font-display text-h2">המירוץ עוד בהכנות</h2>
+        <p className="text-muted">
+          הרמזים נפתחים רק כשהמנהל מוציא את כולם לדרך. תכף מתחילים!
+        </p>
+      </Card>
+    );
+  }
 
   if (state.state === "no_stations") {
     return (
@@ -140,6 +228,7 @@ export function PlayScreen({ state }: { state: GameState }) {
       <>
         {/* מעטפת הדגל — סקיצה 1i */}
         <StationReveal
+          key={`clue:${station.id}`}
           stationId={station.id}
           position={station.position}
           phase="clue"
@@ -191,10 +280,18 @@ export function PlayScreen({ state }: { state: GameState }) {
     );
   }
 
+  // auto: ההגעה עצמה סוגרת את התחנה (0034). אם המיגרציה עוד לא
+  // הורצה, השרת עדיין מחזיר task בלי תוכן — לא מציגים מעטפת
+  // «הגעתם!» ולא תיבת תשובה ריקה, ומשלימים מכאן פעם אחת.
+  if (station.completion_type === "auto") {
+    return <AutoAdvance teamId={team.id} stationId={station.id} />;
+  }
+
   // state === "task" — הגעתם, המשימה נחשפה (סקיצה 1h)
   return (
     <>
       <StationReveal
+        key={`task:${station.id}`}
         stationId={station.id}
         position={station.position}
         phase="task"

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -13,6 +12,31 @@ import { Chip } from "@/components/ui/chip";
 import { FormError } from "@/components/ui/page";
 import type { ApprovalRow, TeamPosition } from "@/lib/data";
 import { Icon } from "@/components/ui/icon";
+
+/**
+ * תמונת הוכחה. `next/image` על כתובת מ-Storage צייר `<img>` שה-src
+ * שלו בלי `.jpg` והממוזערת יצאה ריקה — הקישור ו-`proof_url` עצמם
+ * תקינים. `<img>` רגיל שם את הכתובת כמו שהיא, כמו מדיית המשימה.
+ * לחיצה פותחת את הקובץ בגודל מלא.
+ */
+function ProofPhoto({
+  url,
+  alt,
+  linkClassName,
+  imgClassName,
+}: {
+  url: string;
+  alt: string;
+  linkClassName: string;
+  imgClassName: string;
+}) {
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className={linkClassName}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={alt} className={imgClassName} />
+    </a>
+  );
+}
 
 export function LivePanel({
   approvals,
@@ -69,16 +93,12 @@ export function LivePanel({
             </div>
 
             {row.proof_url ? (
-              <a href={row.proof_url} target="_blank" rel="noreferrer">
-                <Image
-                  src={row.proof_url}
-                  alt={`הוכחה מ${row.team.name}`}
-                  width={400}
-                  height={300}
-                  unoptimized
-                  className="h-40 w-full rounded-card-sm object-cover"
-                />
-              </a>
+              <ProofPhoto
+                url={row.proof_url}
+                alt={`הוכחה מ${row.team.name}`}
+                linkClassName="block"
+                imgClassName="h-40 w-full rounded-card-sm object-cover"
+              />
             ) : null}
 
             <div className="flex gap-2">
@@ -135,6 +155,15 @@ export function LivePanel({
                   : "סיימו הכל"}
               </p>
             </div>
+
+            {row.proofUrl ? (
+              <ProofPhoto
+                url={row.proofUrl}
+                alt={`תמונה אחרונה של ${row.team.name}`}
+                linkClassName="block size-14 shrink-0 overflow-hidden rounded-xl border-2 border-line"
+                imgClassName="size-full object-cover"
+              />
+            ) : null}
 
             {row.station ? (
               row.arrived ? (

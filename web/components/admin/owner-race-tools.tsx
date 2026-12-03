@@ -21,6 +21,17 @@ const statuses: RaceStatus[] = [
   "archived",
 ];
 
+/** מה באמת קורה בכל סטטוס — `owner_set_race_status` רק מחליף את העמודה. */
+const statusConfirm: Record<RaceStatus, string> = {
+  draft: "להחזיר את המירוץ לטיוטה? ההרשמה נסגרת, והרמזים לא נפתחים לקבוצות.",
+  open: "לפתוח את המירוץ להצטרפות? הרמזים נשארים סגורים עד שמוציאים את כולם לדרך.",
+  live: "להוציא את המירוץ לדרך? כל הקבוצות שאושרו יראו את הרמז הראשון ויוכלו להתחיל.",
+  finished:
+    "לסיים את המירוץ לכולם? מרגע זה אף קבוצה לא יכולה להגיע לתחנה או להשלים משימה. השינוי כאן רק מחליף את הסטטוס — הוא לא מכריז זוכים.",
+  archived:
+    "לארכב את המירוץ? הוא יינעל לעריכה לכולם, עד שמוציאים אותו מהארכיון מכאן.",
+};
+
 /**
  * שתי הפעולות ששמורות למנהל-על בלבד (0019) — ובכוונה **לא** בתוך
  * `RaceControls`.
@@ -74,12 +85,18 @@ export function OwnerRaceTools({
         variant="secondary"
         size="md"
         disabled={pending || value === status}
-        onClick={() =>
+        onClick={async () => {
+          const ok = await confirm({
+            title: "שינוי סטטוס",
+            message: statusConfirm[value],
+            confirmLabel: "כן, לשנות",
+          });
+          if (!ok) return;
           startTransition(async () => {
             const result = await ownerSetRaceStatusAction(raceId, value);
             setError(result.error ?? null);
-          })
-        }
+          });
+        }}
       >
         {value === status ? "זה הסטטוס הנוכחי" : "שינוי הסטטוס"}
       </Button>

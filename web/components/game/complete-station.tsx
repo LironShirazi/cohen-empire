@@ -29,8 +29,12 @@ export function CompleteStation({
   const [uploading, setUploading] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
+  // ה-state מתעדכן רק אחרי הרינדור. בלי ref לחיצה על «סיימנו» באותו
+  // רגע שבו נבחר קובץ מספיקה לשלוח בלי התמונה.
+  const uploadingRef = useRef(false);
 
   function submit(code: string | null, proofUrl: string | null) {
+    if (uploadingRef.current) return;
     setError(null);
     startTransition(async () => {
       const result = await completeAction(teamId, code, proofUrl);
@@ -39,7 +43,9 @@ export function CompleteStation({
   }
 
   async function uploadFile(file: File): Promise<string | null> {
+    if (uploadingRef.current) return null;
     setError(null);
+    uploadingRef.current = true;
     setUploading(true);
     try {
       const supabase = createClient();
@@ -63,6 +69,7 @@ export function CompleteStation({
       );
       return null;
     } finally {
+      uploadingRef.current = false;
       setUploading(false);
     }
   }
@@ -103,8 +110,11 @@ export function CompleteStation({
           hidden
           onChange={async (event) => {
             const file = event.target.files?.[0];
-            if (!file) return;
+            event.target.value = "";
+            if (!file || uploadingRef.current) return;
             const url = await uploadFile(file);
+            // השליחה רק אחרי שההעלאה נגמרה. כישלון משאיר שגיאה
+            // והכפתור חוזר — בלי complete_station באמצע.
             if (url) submit(null, url);
           }}
         />
@@ -130,7 +140,8 @@ export function CompleteStation({
           hidden
           onChange={async (event) => {
             const file = event.target.files?.[0];
-            if (!file) return;
+            event.target.value = "";
+            if (!file || uploadingRef.current) return;
             const url = await uploadFile(file);
             if (url) setProofUrl(url);
           }}
@@ -152,8 +163,19 @@ export function CompleteStation({
         </Button>
 
         <FormError>{error}</FormError>
-        <Button size="lg" disabled={busy} onClick={() => submit(null, proofUrl)}>
-          {pending ? "שולחים…" : "סיימנו! בקשו אישור מהמנהל"}
+        <Button
+          size="lg"
+          disabled={busy}
+          onClick={() => {
+            if (uploadingRef.current) return;
+            submit(null, proofUrl);
+          }}
+        >
+          {uploading
+            ? "מעלים את התמונה…"
+            : pending
+              ? "שולחים…"
+              : "סיימנו! בקשו אישור מהמנהל"}
         </Button>
       </div>
     );
