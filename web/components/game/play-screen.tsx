@@ -94,14 +94,14 @@ export function PlayScreen({ state }: { state: GameState }) {
       state.state === "no_stations" ||
       state.race.status === "draft" ||
       state.race.status === "open";
-    if (
-      !waiting &&
-      state.state !== "awaiting_approval" &&
-      state.state !== "clue"
-    ) {
+    const fast =
+      state.state === "awaiting_approval" || state.state === "task";
+    if (!waiting && !fast && state.state !== "clue") {
       return;
     }
-    const timer = setInterval(() => router.refresh(), 12000);
+    // אישור ודחייה צריכים להופיע תוך שניות. Realtime מקצר את זה
+    // עוד; הרענון כאן הוא רשת ביטחון אם הערוץ נופל.
+    const timer = setInterval(() => router.refresh(), fast ? 4000 : 12000);
     return () => clearInterval(timer);
   }, [state.state, state.race.status, router]);
 
@@ -301,6 +301,18 @@ export function PlayScreen({ state }: { state: GameState }) {
       />
 
       <div className="flex flex-col gap-3.5">
+        {typeof state.rejection_reason === "string" ? (
+          <Card className="border-brand bg-brand/10 text-center">
+            <p className="font-display text-h2">המנהל ביקש לנסות שוב</p>
+            {state.rejection_reason ? (
+              <p className="mt-1 text-lg leading-relaxed">
+                {state.rejection_reason}
+              </p>
+            ) : (
+              <p className="mt-1 text-muted">אפשר לשלוח את המשימה מחדש.</p>
+            )}
+          </Card>
+        ) : null}
         {/* כותרת הדגל הצהוב עם סמל סבא וסבתא */}
         <div className="flag relative overflow-hidden rounded-card px-5 pt-6 pb-5 text-center">
           <div className="absolute inset-x-[-10px] top-[86px] h-6 bg-ink" />

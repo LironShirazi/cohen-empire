@@ -31,14 +31,20 @@ export default async function AdminTeamsPage(
       <AdminBody size="wide" className="flex flex-col gap-4">
         {/* הרכבת הקבוצות היא עבודת שולחן: במחשב שתי קבוצות זו לצד זו
             חוסכות את הגלילה הארוכה בין ההרכבים */}
-        <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start">
-          {teams.map((team) => (
-            <div key={team.id} className="flex flex-col gap-2">
-              <TeamEditor raceId={raceId} team={team} />
-              <TeamMembersEditor team={team} members={team.members} />
-            </div>
-          ))}
-        </div>
+        <section id="teams" className="section-anchor flex flex-col gap-3">
+          <h2 className="font-display text-h2">הקבוצות</h2>
+          <div
+            id="members"
+            className="section-anchor flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start"
+          >
+            {teams.map((team) => (
+              <div key={team.id} className="flex flex-col gap-2">
+                <TeamEditor raceId={raceId} team={team} />
+                <TeamMembersEditor team={team} members={team.members} />
+              </div>
+            ))}
+          </div>
+        </section>
 
         <Card className="text-sm text-muted">
           קוד הקבוצה הוא מה שהמשתתפים מזינים אחרי קוד המשחק. את ההרכב מרכיב

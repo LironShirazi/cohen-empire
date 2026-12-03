@@ -7,9 +7,9 @@ import { RaceAdmins } from "@/components/admin/race-admins";
 import { OwnerRaceTools } from "@/components/admin/owner-race-tools";
 import { RaceControls } from "@/components/admin/race-controls";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
   getAllProfiles,
+  getApprovalQueue,
   getPendingRequests,
   getRace,
   getRaceAdminProfiles,
@@ -20,6 +20,7 @@ import {
   isRaceAdmin,
   raceStatusLabel,
 } from "@/lib/data";
+import { StatLink } from "@/components/admin/section-link";
 import { Icon, LiveDot } from "@/components/ui/icon";
 
 export default async function RaceDashboardPage(
@@ -34,14 +35,16 @@ export default async function RaceDashboardPage(
   const race = await getRace(raceId);
   if (!race) notFound();
 
-  const [requests, teams, stations, admins, profiles, me] = await Promise.all([
-    getPendingRequests(raceId),
-    getRaceTeams(raceId),
-    getRaceStations(raceId),
-    getRaceAdminProfiles(raceId),
-    getAllProfiles(),
-    getProfile(),
-  ]);
+  const [requests, approvals, teams, stations, admins, profiles, me] =
+    await Promise.all([
+      getPendingRequests(raceId),
+      getApprovalQueue(raceId),
+      getRaceTeams(raceId),
+      getRaceStations(raceId),
+      getRaceAdminProfiles(raceId),
+      getAllProfiles(),
+      getProfile(),
+    ]);
 
   const participants = teams.reduce(
     (sum, team) => sum + (team.members?.length ?? 0),
@@ -86,12 +89,29 @@ export default async function RaceDashboardPage(
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <Stat value={teams.length} label="קבוצות" />
-            <Stat value={participants} label="משתתפים" />
-            <Stat value={stations.length} label="תחנות" />
-            <Stat
+            <StatLink
+              href={`/admin/${raceId}/teams#teams`}
+              value={teams.length}
+              label="קבוצות"
+              hint="מעבר לרשימת הקבוצות"
+            />
+            <StatLink
+              href={`/admin/${raceId}/teams#members`}
+              value={participants}
+              label="משתתפים"
+              hint="מעבר להרכב הקבוצות"
+            />
+            <StatLink
+              href={`/admin/${raceId}/stations#stations`}
+              value={stations.length}
+              label="תחנות"
+              hint="מעבר לרשימת התחנות"
+            />
+            <StatLink
+              href="#join-requests"
               value={requests.length}
               label="ממתינים לאישור"
+              hint="גלילה לבקשות ההצטרפות"
               highlight={requests.length > 0}
             />
           </div>
@@ -100,6 +120,11 @@ export default async function RaceDashboardPage(
             <Button size="lg" className="w-full">
               <LiveDot color="var(--ok)" className="size-3 ring-2 ring-white" pulse />
               מהלך המירוץ (Live)
+              {approvals.length > 0 ? (
+                <span className="rounded-full bg-white px-2 py-0.5 text-sm text-brand">
+                  {approvals.length}
+                </span>
+              ) : null}
             </Button>
           </Link>
 
@@ -127,7 +152,9 @@ export default async function RaceDashboardPage(
         </div>
 
         <div className="flex flex-col gap-3.5">
-          <JoinRequests requests={requests} />
+          <div id="join-requests" className="section-anchor">
+            <JoinRequests requests={requests} />
+          </div>
 
           <DistanceToggle raceId={raceId} showDistance={race.show_distance} />
 
@@ -154,28 +181,3 @@ export default async function RaceDashboardPage(
   );
 }
 
-/** אריח סטטיסטיקה (סקיצה 3a). "ממתינים לאישור" מודגש בזהב כשיש בו
-    ממש — זו השורה היחידה בלוח שדורשת פעולה עכשיו. */
-function Stat({
-  value,
-  label,
-  highlight = false,
-}: {
-  value: number;
-  label: string;
-  highlight?: boolean;
-}) {
-  return (
-    <Card
-      tight
-      className={`text-center ${highlight ? "border-2 border-gold" : ""}`}
-    >
-      <p
-        className={`font-display text-[30px] ${highlight ? "text-gold" : "text-brand"}`}
-      >
-        {value}
-      </p>
-      <p className="text-small text-muted">{label}</p>
-    </Card>
-  );
-}
