@@ -119,6 +119,8 @@ export type TeamProgress = {
   approval_requested_at: string | null;
   approved_by: string | null;
   proof_url: string | null;
+  /** NULL = לא נדחתה. "" = נדחתה בלי הערה (0035). */
+  rejection_reason?: string | null;
 };
 
 /**
@@ -377,6 +379,11 @@ export type GameState = {
     task_content: TaskContent | null;
   } | null;
   proof_url?: string | null;
+  /**
+   * אחרי «עוד לא» (0035). `null` כשלא נדחו. `""` = ביקשו לנסות שוב
+   * בלי הערה. מחרוזת = מה שהמנהל כתב.
+   */
+  rejection_reason?: string | null;
 };
 
 export type ArriveResult = { arrived: boolean; distance_m: number };

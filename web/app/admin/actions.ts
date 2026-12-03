@@ -363,12 +363,26 @@ export async function adminDecideStationAction(
   teamId: string,
   stationId: string,
   approve: boolean,
+  reason?: string,
 ) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("admin_decide_station", {
     p_team_id: teamId,
     p_station_id: stationId,
     p_approve: approve,
+    p_reason: reason?.trim() ? reason.trim() : null,
+  });
+  if (error) return { error: error.message };
+  refresh();
+  return {};
+}
+
+/** סגירת התחנה הנוכחית בלי תנאי השלמה (0035). */
+export async function adminSkipStationAction(teamId: string, stationId: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_skip_station", {
+    p_team_id: teamId,
+    p_station_id: stationId,
   });
   if (error) return { error: error.message };
   refresh();

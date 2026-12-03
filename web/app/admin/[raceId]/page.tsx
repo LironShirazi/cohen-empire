@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   getAllProfiles,
+  getApprovalQueue,
   getPendingRequests,
   getRace,
   getRaceAdminProfiles,
@@ -34,14 +35,16 @@ export default async function RaceDashboardPage(
   const race = await getRace(raceId);
   if (!race) notFound();
 
-  const [requests, teams, stations, admins, profiles, me] = await Promise.all([
-    getPendingRequests(raceId),
-    getRaceTeams(raceId),
-    getRaceStations(raceId),
-    getRaceAdminProfiles(raceId),
-    getAllProfiles(),
-    getProfile(),
-  ]);
+  const [requests, approvals, teams, stations, admins, profiles, me] =
+    await Promise.all([
+      getPendingRequests(raceId),
+      getApprovalQueue(raceId),
+      getRaceTeams(raceId),
+      getRaceStations(raceId),
+      getRaceAdminProfiles(raceId),
+      getAllProfiles(),
+      getProfile(),
+    ]);
 
   const participants = teams.reduce(
     (sum, team) => sum + (team.members?.length ?? 0),
@@ -100,6 +103,11 @@ export default async function RaceDashboardPage(
             <Button size="lg" className="w-full">
               <LiveDot color="var(--ok)" className="size-3 ring-2 ring-white" pulse />
               מהלך המירוץ (Live)
+              {approvals.length > 0 ? (
+                <span className="rounded-full bg-white px-2 py-0.5 text-sm text-brand">
+                  {approvals.length}
+                </span>
+              ) : null}
             </Button>
           </Link>
 

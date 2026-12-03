@@ -174,7 +174,10 @@ web/app/admin/[raceId]/…   לוח בקרה, קבוצות, תחנות (מפה),
   ⚠️ **גם הרמז לא יוצא לפני `status = 'live'`** (0033): שיוך
   `team_stations` בזמן ההרשמה לא פותח את תחנה 1. `draft`/`open`
   מחזירים `not_started` בלי תחנה
-- `arrive_at_station` — מחשב Haversine מול הרדיוס בשרת; `admin_open_station` לעקיפה.
+- `arrive_at_station` — מחשב Haversine מול הרדיוס בשרת; `admin_open_station` לעקיפה
+  (מסמן הגעה בלבד, לא משלים — חוץ מ-`auto` ב-0034).
+  `admin_skip_station` (0035) סוגר את התחנה **הנוכחית** בלי תנאי השלמה.
+  «עוד לא» שומר `rejection_reason` (NULL / ריק / טקסט) עד הבקשה הבאה.
   ⚠️ תחנת `auto` («מספיק להגיע») מושלמת **באותה קריאה** (0034):
   `completed_at` נכתב יחד עם ההגעה, והקבוצה עוברת לתחנה הבאה בלי
   מסך משימה ריק. `admin_approve` וקוד סודי לא נגעו

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { LocationReporter } from "@/components/game/location-reporter";
+import { ProgressWatcher } from "@/components/game/progress-watcher";
 import { FinishScreen } from "@/components/game/finish-screen";
 import { PlayScreen } from "@/components/game/play-screen";
 import { WinnerWatcher } from "@/components/game/winner-watcher";
@@ -87,10 +88,13 @@ export default async function PlayPage(props: PageProps<"/team/play">) {
       {/* הקבוצה שסיימה מוקפצת לזוכים ברגע ההכרזה; מי שעוד בשטח
           נשאר בדיוק במקום שבו הוא נמצא (docs/02 §3.11) */}
       {membership.race.status === "live" ? (
-        <WinnerWatcher
-          raceId={membership.race.id}
-          teamDone={state?.state === "finished"}
-        />
+        <>
+          <ProgressWatcher teamId={membership.team.id} />
+          <WinnerWatcher
+            raceId={membership.race.id}
+            teamDone={state?.state === "finished"}
+          />
+        </>
       ) : null}
     </PageShell>
   );
