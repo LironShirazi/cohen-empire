@@ -28,13 +28,43 @@ export function PlayScreen({ state }: { state: GameState }) {
   const router = useRouter();
   const { station, team } = state;
 
-  // המנהל עשוי לפתוח משימה ידנית או לאשר אותה מרחוק — בלי הרענון
-  // הזה הקבוצה תישאר תקועה על מסך ישן בלי לדעת שהמצב השתנה
+  // המנהל עשוי לפתוח משימה ידנית, לאשר אותה, או להוציא את המירוץ
+  // לדרך — בלי הרענון הקבוצה תישאר תקועה על מסך ישן
   useEffect(() => {
-    if (state.state !== "awaiting_approval" && state.state !== "clue") return;
+    const waiting =
+      state.state === "not_started" ||
+      state.state === "no_stations" ||
+      state.race.status === "draft" ||
+      state.race.status === "open";
+    if (
+      !waiting &&
+      state.state !== "awaiting_approval" &&
+      state.state !== "clue"
+    ) {
+      return;
+    }
     const timer = setInterval(() => router.refresh(), 12000);
     return () => clearInterval(timer);
-  }, [state.state, router]);
+  }, [state.state, state.race.status, router]);
+
+  // ⚠️ לפני live אין רמז, גם אם השרת הישן החזיר תחנה. 0033 מחזיר
+  // `not_started`; הבדיקה על הסטטוס שומרת על אותו מסך אם המיגרציה
+  // עוד לא הורצה והתחנה עדיין באה בתשובה.
+  if (
+    state.state === "not_started" ||
+    state.race.status === "draft" ||
+    state.race.status === "open"
+  ) {
+    return (
+      <Card className="flex flex-col items-center gap-3 text-center">
+        <IconTile name="flag" size={72} className="bg-bg-2 text-muted" />
+        <h2 className="font-display text-h2">המירוץ עוד בהכנות</h2>
+        <p className="text-muted">
+          הרמזים נפתחים רק כשהמנהל מוציא את כולם לדרך. תכף מתחילים!
+        </p>
+      </Card>
+    );
+  }
 
   if (state.state === "no_stations") {
     return (
@@ -140,6 +170,7 @@ export function PlayScreen({ state }: { state: GameState }) {
       <>
         {/* מעטפת הדגל — סקיצה 1i */}
         <StationReveal
+          key={`clue:${station.id}`}
           stationId={station.id}
           position={station.position}
           phase="clue"
@@ -195,6 +226,7 @@ export function PlayScreen({ state }: { state: GameState }) {
   return (
     <>
       <StationReveal
+        key={`task:${station.id}`}
         stationId={station.id}
         position={station.position}
         phase="task"

@@ -326,15 +326,19 @@ export type LeaderboardRow = {
 
 /**
  * מה שמחזירה get_team_state.
- * `station.name` / `backstory` / `task_content` מגיעים null עד שהשרת
- * אימת הגעה לרדיוס — אסור להסתמך על הסתרה בקליינט.
+ * `station` כולו null כל עוד המירוץ אינו live (0033) — גם אם כבר
+ * שובצו תחנות. בתוך live, `name` / `backstory` / `task_content`
+ * מגיעים null עד שהשרת אימת הגעה לרדיוס. אסור להסתמך על הסתרה
+ * בקליינט.
  */
 export type GameStateName =
   | "clue"
   | "task"
   | "awaiting_approval"
   | "finished"
-  | "no_stations";
+  | "no_stations"
+  /** draft/open — אין רמז, גם אחרי שיוך תחנות (0033) */
+  | "not_started";
 
 export type GameState = {
   team: { id: string; name: string; color: string; animal: string | null };

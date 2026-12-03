@@ -170,7 +170,10 @@ web/app/admin/[raceId]/…   לוח בקרה, קבוצות, תחנות (מפה),
   טרנזקציה המשתתף נשאר תקוע בלי דרך לבקש מחדש. לכן ה-RLS של 0009
   מרשה מחיקה ישירה רק לשורות ידניות (`user_id is null`)
 - `get_team_state` — **מחזיר את המשימה רק אחרי שהשרת אימת הגעה.**
-  `stations` בכלל לא קריאה למשתתפים, כדי ש-`task_content` לא ידלוף
+  `stations` בכלל לא קריאה למשתתפים, כדי ש-`task_content` לא ידלוף.
+  ⚠️ **גם הרמז לא יוצא לפני `status = 'live'`** (0033): שיוך
+  `team_stations` בזמן ההרשמה לא פותח את תחנה 1. `draft`/`open`
+  מחזירים `not_started` בלי תחנה
 - `arrive_at_station` — מחשב Haversine מול הרדיוס בשרת; `admin_open_station` לעקיפה
 - `complete_station` — קורא את `completion_type` מהתחנה ומתעלם ממה שהקליינט טוען
 - `get_leaderboard` — מחזיר **דירוג בלבד**, בלי ספירת משימות

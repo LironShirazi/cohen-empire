@@ -6,6 +6,7 @@ import { WinnerWatcher } from "@/components/game/winner-watcher";
 import { Card } from "@/components/ui/card";
 import { PageHeader, PageShell } from "@/components/ui/page";
 import { getMyMembership, getUser } from "@/lib/data";
+import { concealStationUntilLive } from "@/lib/game-state";
 import { createClient } from "@/lib/supabase/server";
 import type { GameState } from "@/lib/supabase/types";
 
@@ -21,11 +22,15 @@ export default async function PlayPage() {
     p_team_id: membership.team.id,
   });
 
-  const state = error ? null : (data as GameState);
-  // מדווחים מיקום כל עוד המירוץ באמת רץ מבחינת הקבוצה — לא אחרי
+  const state = error ? null : concealStationUntilLive(data as GameState);
+  // מדווחים מיקום רק כשהמירוץ באמת רץ — לא בזמן ההכנות, לא אחרי
   // שסיימו הכל ולא לפני שיש תחנות
   const tracking =
-    state !== null && state.state !== "finished" && state.state !== "no_stations";
+    membership.race.status === "live" &&
+    state !== null &&
+    state.state !== "finished" &&
+    state.state !== "no_stations" &&
+    state.state !== "not_started";
 
   const raceOpen =
     membership.race.status !== "finished" && membership.race.status !== "archived";

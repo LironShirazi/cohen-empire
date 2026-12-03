@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { useConfirm } from "@/components/ui/confirm";
 import { FormError } from "@/components/ui/page";
 import type { RaceStatus } from "@/lib/supabase/types";
 import { startNavProgress } from "@/components/ui/navigation-progress";
@@ -44,6 +45,7 @@ export function RaceControls({
   winnerDeclared: boolean;
 }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -66,7 +68,20 @@ export function RaceControls({
         <Button
           size="lg"
           disabled={pending}
-          onClick={() => run(() => setRaceStatusAction(raceId, step.status))}
+          onClick={async () => {
+            // פתיחת הרשמה היא הפיכה. יציאה לדרך חושפת את הרמז הראשון
+            // לכל קבוצה שאושרה — לחיצה באמצע ההכנות לא אמורה לעשות את זה.
+            if (step.status === "live") {
+              const ok = await confirm({
+                title: "יציאה לדרך",
+                message:
+                  "להוציא את המירוץ לדרך? מרגע זה כל הקבוצות שאושרו רואות את הרמז הראשון ויכולות להתחיל.",
+                confirmLabel: "כן, יוצאים לדרך",
+              });
+              if (!ok) return;
+            }
+            run(() => setRaceStatusAction(raceId, step.status));
+          }}
         >
           <Icon name={step.icon} size={24} />
           {step.label}
@@ -79,7 +94,14 @@ export function RaceControls({
             size="lg"
             variant="accent"
             disabled={pending}
-            onClick={() =>
+            onClick={async () => {
+              const ok = await confirm({
+                title: "הכרזת הזוכים",
+                message:
+                  "להכריז על הזוכים? המירוץ ממשיך לרוץ — מי שעוד בשטח מסיים את המסלול ולא יודע שכבר יש אלופים. האלופים נקבעים עכשיו ולא מתחלפים אחר כך.",
+                confirmLabel: "כן, להכריז",
+              });
+              if (!ok) return;
               run(async () => {
                 const result = await declareWinnerAction(raceId);
                 // המנהל רואה בדיוק את המסך שהקבוצות שסיימו מוקפצות אליו
@@ -88,8 +110,8 @@ export function RaceControls({
                   router.push(winnersHref);
                 }
                 return result;
-              })
-            }
+              });
+            }}
           >
             <Icon name="trophy" size={24} />
             הכרזת הזוכים
@@ -120,7 +142,16 @@ export function RaceControls({
             size="lg"
             variant="navy"
             disabled={pending}
-            onClick={() => run(() => finishRaceAction(raceId))}
+            onClick={async () => {
+              const ok = await confirm({
+                title: "סיום המירוץ",
+                message:
+                  "לסיים את המירוץ לכולם? הסגירה נועלת את המשחק — אף קבוצה לא יכולה להגיע לתחנה או להשלים משימה.",
+                confirmLabel: "כן, לסיים לכולם",
+              });
+              if (!ok) return;
+              run(() => finishRaceAction(raceId));
+            }}
           >
             <Icon name="flag" size={24} />
             סיום המירוץ לכולם
@@ -153,7 +184,16 @@ export function RaceControls({
           <Button
             variant="secondary"
             disabled={pending}
-            onClick={() => run(() => archiveRaceAction(raceId))}
+            onClick={async () => {
+              const ok = await confirm({
+                title: "ארכוב המירוץ",
+                message:
+                  "לארכב את המירוץ? אחרי הארכוב הוא נעול לעריכה — לכולם, כולל לכם. הוא יישאר לקריאה.",
+                confirmLabel: "כן, לארכב",
+              });
+              if (!ok) return;
+              run(() => archiveRaceAction(raceId));
+            }}
           >
             ארכוב המירוץ
           </Button>

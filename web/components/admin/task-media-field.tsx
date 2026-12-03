@@ -17,9 +17,12 @@ const MAX_MEDIA_BYTES = MAX_MEDIA_MB * 1024 * 1024;
 export function TaskMediaField({
   raceId,
   defaultUrl,
+  onUploadingChange,
 }: {
   raceId: string;
   defaultUrl?: string | null;
+  /** כדי ששמירת התחנה תחכה לסיום ההעלאה ולא תיכתב בלי המדיה */
+  onUploadingChange?: (uploading: boolean) => void;
 }) {
   const [url, setUrl] = useState<string | null>(defaultUrl ?? null);
   const [uploading, setUploading] = useState(false);
@@ -41,6 +44,7 @@ export function TaskMediaField({
     }
 
     setUploading(true);
+    onUploadingChange?.(true);
     try {
       const supabase = createClient();
       const extension = file.name.split(".").pop()?.toLowerCase() ?? "jpg";
@@ -65,6 +69,7 @@ export function TaskMediaField({
       );
     } finally {
       setUploading(false);
+      onUploadingChange?.(false);
     }
   }
 
