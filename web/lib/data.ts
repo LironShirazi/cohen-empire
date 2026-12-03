@@ -5,6 +5,7 @@ import { readTestModeCookie, type TestMode } from "@/lib/test-mode";
 import type { Mentionable } from "@/lib/mentions";
 import type {
   AppStats,
+  DeviceAdoption,
   ChatMessage,
   GalleryAlbum,
   GalleryPhoto,
@@ -1019,6 +1020,18 @@ export async function getHallOfFame(): Promise<HallOfFameRow[]> {
  * הסטטיסטיקה של `/admin/stats` (0020). ה-RPC עצמה זורקת למי שאינו
  * מנהל-על — כאן זה הופך ל-null והמסך מציג הודעת שגיאה.
  */
+/** מי הוסיף למסך הבית ולמי פועלות התראות (0036) — `null` עד שהמיגרציה רצה */
+export async function getDeviceAdoption(): Promise<DeviceAdoption | null> {
+  if (!isSupabaseConfigured) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_device_adoption");
+  if (error) {
+    console.error("get_device_adoption", error.message);
+    return null;
+  }
+  return data as DeviceAdoption;
+}
+
 export async function getAppStats(
   days: number,
   includeOwners: boolean

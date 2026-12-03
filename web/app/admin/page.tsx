@@ -72,7 +72,9 @@ export default async function AdminHomePage() {
                 <IconTile name="chart" size={44} className="bg-bg-2 text-brand" />
                 <div>
                   <p className="font-display text-xl">סטטיסטיקות</p>
-                  <p className="text-sm text-muted">מי נכנס, מתי ולאן</p>
+                  <p className="text-sm text-muted">
+                    מי נכנס, מי התקין ומי הפעיל התראות
+                  </p>
                 </div>
               </Card>
             </Link>
