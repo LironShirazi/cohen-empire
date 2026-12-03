@@ -139,11 +139,36 @@
     };
     for (const u of units) u.kids = childPersonsOf(u);
 
-    /* ---- 2. שיוך לדורות (מסלול ארוך ביותר מהשורשים) ---- */
+    /* ---- 2. שיוך לדורות — יחסית, ולא "מרחק מהשורש" ----
+       כל רכיב קשירות נסרק ב-BFS: ההורים דור אחד מעל, הילדים דור אחד מתחת.
+       כך ההורים של בת הזוג באותה שורה כמו ההורים של בן הזוג, גם כשהענף
+       שלה רדוד יותר. "מסלול ארוך ביותר מהשורשים" (מה שהיה כאן) היה מעלה
+       כל שורש לשורה 0 — הורי סבתא טראקי ישבו בשורה של סבי סבא אורגני.
+       נישואים בין דורות שונים יוצרים סתירה; אותה נפתור בדחיפה למטה. */
+    const unitsSorted = units
+      .slice()
+      .sort((a, b) => Math.min(...a.members.map((m) => m.sortOrder)) - Math.min(...b.members.map((m) => m.sortOrder)));
+    const roots0 = unitsSorted.filter((u) => parentUnitsOf(u).length === 0);
+    const gen = new Map();
+    for (const start of [...roots0, ...unitsSorted]) {
+      if (gen.has(start)) continue;
+      const comp = [start];
+      gen.set(start, 0);
+      for (let i = 0; i < comp.length; i++) {
+        const u = comp[i];
+        const g = gen.get(u);
+        const step = (v, d) => { if (!gen.has(v)) { gen.set(v, g + d); comp.push(v); } };
+        for (const pu of parentUnitsOf(u)) step(pu, -1);
+        for (const c of u.kids) step(unitOf[c.id], 1);
+      }
+      const min = Math.min(...comp.map((u) => gen.get(u)));
+      for (const u of comp) u.layer = gen.get(u) - min;
+    }
+    // ילד תמיד מתחת לכל הוריו — כאן נפתרות הסתירות
     for (let i = 0; i <= units.length + 1; i++) {
       let changed = false;
       for (const u of units) {
-        let L = 0;
+        let L = u.layer;
         for (const pu of parentUnitsOf(u)) L = Math.max(L, pu.layer + 1);
         if (L > u.layer) { u.layer = L; changed = true; }
       }
