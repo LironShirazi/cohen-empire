@@ -7,11 +7,14 @@ import { CornerBack, PageShell } from "@/components/ui/page";
 import { getMyJoinRequest, getMyMembership, getUser } from "@/lib/data";
 import { Icon } from "@/components/ui/icon";
 
-export default async function JoinPage() {
+export default async function JoinPage(props: PageProps<"/join">) {
+  const { next } = await props.searchParams;
   const user = await getUser();
 
   if (user) {
-    if (await getMyMembership()) redirect("/team");
+    if (await getMyMembership()) {
+      redirect(next === "play" ? "/team/play?back=1" : "/team");
+    }
     const request = await getMyJoinRequest();
     if (request?.status === "pending") redirect("/waiting");
   }

@@ -89,7 +89,7 @@ export default async function TeamPage() {
           </Link>
         ) : null}
 
-        <Link href="/team/play">
+        <Link href="/team/play" prefetch={false}>
           <Button
             variant={showWinners ? "secondary" : "primary"}
             className="min-h-[88px] w-full flex-col gap-0.5 text-2xl"

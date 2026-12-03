@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { completeAction } from "@/app/team/actions";
 import { CompleteStation } from "@/components/game/complete-station";
 import { BlindArrival } from "@/components/game/blind-arrival";
 import { DistanceMeter } from "@/components/game/distance-meter";
@@ -16,6 +17,63 @@ import { WalkingSpinner } from "@/components/ui/walking-spinner";
 import { isVideoUrl } from "@/lib/media";
 import type { CompletionType, GameState } from "@/lib/supabase/types";
 import { Icon, IconTile, FinishFlag, LiveDot, TeamGlyph } from "@/components/ui/icon";
+
+/**
+ * תחנת «מספיק להגיע» שנשארה פתוחה אחרי ההגעה (לפני 0034, או אחרי
+ * «פתח ידנית» ישן). complete_station סוגר את התחנה הנוכחית בלבד,
+ * פעם אחת — קריאה שנייה הייתה סוגרת את הבאה.
+ */
+function AutoAdvance({
+  teamId,
+  stationId,
+}: {
+  teamId: string;
+  stationId: string;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const guard = `auto-advance:${teamId}:${stationId}`;
+
+  const go = useCallback(() => {
+    // Strict Mode מפעיל את האפקט פעמיים. בלי השומר הקריאה השנייה
+    // כבר רואה את התחנה הבאה וסוגרת גם אותה.
+    if (sessionStorage.getItem(guard) === "1") return;
+    sessionStorage.setItem(guard, "1");
+    startTransition(async () => {
+      const result = await completeAction(teamId, null, null);
+      if (!result.ok) {
+        sessionStorage.removeItem(guard);
+        setError(result.error ?? "משהו השתבש");
+      }
+    });
+  }, [guard, teamId]);
+
+  useEffect(() => {
+    go();
+  }, [go]);
+
+  return (
+    <Card className="flex flex-col items-center gap-3 text-center">
+      <WalkingSpinner
+        label={error ? "לא הצלחנו להתקדם" : "הגעתם — עוברים לתחנה הבאה…"}
+        height={88}
+      />
+      {error ? (
+        <>
+          <p className="text-sm font-bold text-brand">{error}</p>
+          <Button
+            onClick={() => {
+              setError(null);
+              go();
+            }}
+          >
+            נסו שוב
+          </Button>
+        </>
+      ) : null}
+    </Card>
+  );
+}
 
 const completionNote: Record<CompletionType, string> = {
   admin_approve: "אופן ההשלמה: אישור המנהל התורן",
@@ -220,6 +278,13 @@ export function PlayScreen({ state }: { state: GameState }) {
         </div>
       </>
     );
+  }
+
+  // auto: ההגעה עצמה סוגרת את התחנה (0034). אם המיגרציה עוד לא
+  // הורצה, השרת עדיין מחזיר task בלי תוכן — לא מציגים מעטפת
+  // «הגעתם!» ולא תיבת תשובה ריקה, ומשלימים מכאן פעם אחת.
+  if (station.completion_type === "auto") {
+    return <AutoAdvance teamId={team.id} stationId={station.id} />;
   }
 
   // state === "task" — הגעתם, המשימה נחשפה (סקיצה 1h)

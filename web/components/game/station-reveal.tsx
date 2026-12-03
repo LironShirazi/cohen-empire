@@ -17,6 +17,7 @@ const confetti = [
 // ה-sessionStorage הוא ה"מקור החיצוני" כאן; useSyncExternalStore נותן לנו
 // אותו בלי הבהוב הידרציה ובלי setState בתוך effect.
 const listeners = new Set<() => void>();
+const noopSubscribe = () => () => {};
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -54,11 +55,16 @@ export function StationReveal({
   const storageKey = `reveal:${phase}:${stationId}`;
   const [lifted, setLifted] = useState(false);
 
+  // ה-key על StationReveal מרכיב מחדש לכל תחנה/שלב, כדי שהדגל
+  // ייכנס סגור. זה לא מונע הבזק אחרי סגירה: השרת לא רואה את
+  // sessionStorage, ואם הוא מצייר את המעטפה — רענון מלא מראה
+  // אותה פעם נוספת ואז היא נעלמת. לכן בשרת לא מציירים בכלל,
+  // ורק אחרי ההידרציה בודקים אם כבר נסגרה.
+  const onClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const dismissed = useSyncExternalStore(
     subscribe,
     useCallback(() => sessionStorage.getItem(storageKey) === "1", [storageKey]),
-    // בשרת המעטפה תמיד סגורה — היא נפתחת בהקשה של המשתתפים
-    () => false
+    () => true,
   );
 
   function dismiss() {
@@ -66,7 +72,7 @@ export function StationReveal({
     listeners.forEach((listener) => listener());
   }
 
-  if (dismissed) return null;
+  if (!onClient || dismissed) return null;
 
   const band =
     phase === "task" ? `תחנה ${position} · המשימה` : `תחנה ${position} · רמז`;

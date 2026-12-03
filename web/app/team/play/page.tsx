@@ -10,12 +10,18 @@ import { concealStationUntilLive } from "@/lib/game-state";
 import { createClient } from "@/lib/supabase/server";
 import type { GameState } from "@/lib/supabase/types";
 
-export default async function PlayPage() {
+export default async function PlayPage(props: PageProps<"/team/play">) {
+  const { back } = await props.searchParams;
   const user = await getUser();
-  if (!user) redirect("/join");
+  const membership = user ? await getMyMembership() : null;
 
-  const membership = await getMyMembership();
-  if (!membership) redirect("/join");
+  // חבר מאושר נשאר כאן — גם ברענון וגם בהקלדת הכתובת.
+  // אם הבקשה הראשונה לא רואה סשן, /join שולח חברים ל-/team ומאבד
+  // את המסך. ?next=play מחזיר לכאן; ?back=1 שובר לולאה אם החברות
+  // עדיין לא נראית.
+  if (!user || !membership) {
+    redirect(back === "1" ? "/join" : "/join?next=play");
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_team_state", {
