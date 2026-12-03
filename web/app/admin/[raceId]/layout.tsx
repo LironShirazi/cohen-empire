@@ -1,4 +1,5 @@
 import { ApprovalAlerts } from "@/components/admin/approval-alerts";
+import { HashScroll } from "@/components/admin/section-link";
 import { TestRaceStrip } from "@/components/admin/test-race-strip";
 import { getRace, getRaceTeams } from "@/lib/data";
 
@@ -15,6 +16,7 @@ export default async function RaceAdminLayout({
 
   return (
     <>
+      <HashScroll />
       {race?.is_test ? <TestRaceStrip /> : null}
       {race ? (
         <ApprovalAlerts

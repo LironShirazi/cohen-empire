@@ -429,6 +429,26 @@ body {
   }
 }
 
+/* יעד של אריח סטטיסטיקה בלוח הניהול. השוליים מפנים מקום לפס
+   הבדיקה הדביק (ולבאנר צהוב אם הוא פתוח) כדי שהכותרת לא תיחתך. */
+.section-anchor {
+  scroll-margin-top: 6.5rem;
+}
+
+.section-flash {
+  animation: section-flash 1.6s ease;
+}
+
+@keyframes section-flash {
+  0%,
+  55% {
+    box-shadow: 0 0 0 3px var(--brand);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
 /* מכבדים העדפת מערכת — בלי אנימציות למי שביקש פחות תנועה */
 @media (prefers-reduced-motion: reduce) {
   .reveal-env,
@@ -440,9 +460,14 @@ body {
   .distpulse,
   .notification-toast,
   .mention-flash,
-  .walker-band {
+  .walker-band,
+  .section-flash {
     animation: none !important;
     transition: none !important;
+  }
+
+  .section-flash {
+    box-shadow: 0 0 0 3px var(--brand);
   }
 
   /* הרצועה עצמה מיותרת בלי התנועה — הזוג היה נשאר תקוע באמצע */

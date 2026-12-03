@@ -52,6 +52,7 @@ export default async function AdminStationsPage(
         backLabel="ללוח הבקרה"
       />
       <AdminBody className="flex flex-col gap-4">
+        <div id="stations" className="section-anchor flex flex-col gap-4">
         {stations.length === 0 ? (
           <Card className="text-center text-muted">
             עוד אין תחנות. מוסיפים את הראשונה למטה.
@@ -105,6 +106,7 @@ export default async function AdminStationsPage(
           others={points}
           fallbackCenter={center}
         />
+        </div>
       </AdminBody>
     </main>
   );
