@@ -610,3 +610,143 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     animation: none !important;
   }
 }
+
+/* ── המפה (MapLibre, lib/map.ts) ──────────────────────────────────
+   סמנים כ-HTML מעל מפה וקטורית: עיגולי שחקנים עם צל וטבעת פועמת,
+   דגלי תחנה עם שבב שם, וחלון שחקן מעוגל. כאן ולא inline כדי שהעיצוב
+   יחיה במקום אחד לשתי המפות. */
+.map-frame {
+  /* MapLibre מציירת שכבות עם z-index; בלי זה הן עולות מעל גיליונות */
+  isolation: isolate;
+  box-shadow: var(--shadow-card);
+  background: #f4f2ee;
+}
+.map-frame .maplibregl-ctrl-group {
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(26, 18, 6, 0.16);
+  overflow: hidden;
+}
+.map-frame .maplibregl-ctrl-group button {
+  width: 36px;
+  height: 36px;
+}
+
+.map-player {
+  cursor: pointer;
+  transition: opacity 0.4s;
+}
+.map-player-dot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 3px 10px rgba(26, 18, 6, 0.35);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1;
+}
+/* הטבעת הפועמת: "המיקום הזה חי". מיקום ישן לא פועם ודהוי */
+.map-player-dot::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: var(--team);
+  opacity: 0.45;
+  z-index: -1;
+  animation: map-pulse 2.2s ease-out infinite;
+}
+.map-player-badge {
+  position: absolute;
+  bottom: -6px;
+  inset-inline-start: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid;
+  background: #fff;
+  font-size: 10px;
+}
+.map-player.is-stale {
+  opacity: 0.45;
+}
+.map-player.is-stale .map-player-dot::before {
+  animation: none;
+  opacity: 0;
+}
+@keyframes map-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  80%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.map-station {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+.map-station-flag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: var(--yellow);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(11, 27, 63, 0.35);
+}
+.map-station-label {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 1px 5px rgba(26, 18, 6, 0.18);
+}
+
+.map-pin {
+  cursor: grab;
+  filter: drop-shadow(0 3px 4px rgba(26, 18, 6, 0.35));
+}
+
+.map-popup .maplibregl-popup-content {
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-card-lg);
+}
+.map-popup .maplibregl-popup-close-button {
+  /* ב-RTL הכפתור עובר לשמאל כדי לא לשבת על שם הקבוצה */
+  right: auto;
+  left: 4px;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-player-dot::before {
+    animation: none;
+  }
+}

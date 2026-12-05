@@ -10,7 +10,7 @@
 | התחברות | Supabase Auth — **Google OAuth** | דרישה מפורשת; אפס ניהול סיסמאות |
 | זמן אמת | **Supabase Realtime** | צ'אט, טבלת מובילים חיה, סטטוס בקשות הצטרפות |
 | קבצים | **Supabase Storage** | קבצי צ'אט, גלריה, תמונות משימות |
-| מפות | **Leaflet + OpenStreetMap** (או Google Maps) | תצוגת תחנות למנהל; חינמי |
+| מפות | **MapLibre GL + OpenFreeMap** (וקטורי, נתוני OpenStreetMap) | תצוגת תחנות ומפה חיה למנהל; חינמי ובלי מפתח. הוחלף מ-Leaflet + אריחי PNG — מראה מודרני, זום חלק |
 | מיקום | **Browser Geolocation API** | `watchPosition` + חישוב מרחק (Haversine) מול רדיוס התחנה |
 | אירוח | **Vercel** (חינם) + Supabase (חינם) | עלות 0₪ לשימוש של פעם בשנה עם 40 משתמשים |
 | AI (עתידי) | **Claude API** | מחולל חידות מבוסס דוגמאות עבר |
