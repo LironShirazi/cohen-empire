@@ -27,7 +27,16 @@ type MapLibre = typeof import("maplibre-gl");
  */
 export async function loadMapLibre(): Promise<MapLibre> {
   const mod = await import("maplibre-gl");
-  return (mod as unknown as { default?: MapLibre }).default ?? mod;
+  const maplibre = (mod as unknown as { default?: MapLibre }).default ?? mod;
+  // ⚠️ בלי זה המפה ריקה. MapLibre מחפשת את ה-worker "לידה"
+  // (`./maplibre-gl-worker.mjs` יחסית ל-import.meta.url), אבל אחרי
+  // הבנייה "לידה" היא תיקיית chunks של Next — 404, אף אריח לא מפוענח,
+  // `load` לא נורה ולכן גם הסמנים לא נוספים. `new URL` עם מחרוזת
+  // קבועה הוא מה שהבאנדלר מזהה ומעתיק כנכס עם הכתובת האמיתית.
+  maplibre.setWorkerUrl(
+    new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href
+  );
+  return maplibre;
 }
 
 /**
@@ -63,6 +72,13 @@ export function createMap(
     "top-left"
   );
   map.on("style.load", () => softenStyle(map));
+  // הייחוס ה"מקופל" נפתח מעצמו בטעינה ומכסה את תחתית מפה קטנה בטלפון.
+  // מקפלים אותו ל-ⓘ — הקרדיט נשאר נגיש בלחיצה
+  map.once("load", () => {
+    container
+      .querySelector(".maplibregl-ctrl-attrib")
+      ?.classList.remove("maplibregl-compact-show");
+  });
   return map;
 }
 
