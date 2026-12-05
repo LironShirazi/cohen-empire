@@ -29,71 +29,96 @@ export function DeviceAdoptionCard({ rows }: { rows: DeviceAdoption | null }) {
     installed: r.installs.length > 0 || r.push.some((d) => isIos(d.user_agent)),
     notified: r.push.length > 0,
   }));
-  const installed = people.filter((p) => p.installed).length;
+  const installed = people.filter((p) => p.installed);
+  const missing = people.filter((p) => !p.installed);
   const notified = people.filter((p) => p.notified).length;
 
   return (
     <Card className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <h2 className="font-display text-h2">מסך הבית והתראות</h2>
-        <span className="ms-auto text-small text-muted">
-          מתוך {people.length} בני משפחה שהתחברו
+        <span className="text-small text-muted">
+          מתוך {people.length} בני משפחה שהתחברו · {notified} הפעילו התראות
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Summary icon="home" label="הוסיפו למסך הבית" value={installed} />
-        <Summary icon="bell" label="הפעילו התראות" value={notified} />
-      </div>
-
-      <ul className="flex flex-col divide-y divide-line">
-        {people.map((person) => (
-          <li
-            key={person.user_id}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">
-                {person.full_name ?? "ללא שם"}
-              </p>
-              <p className="text-small text-muted">{details(person)}</p>
-            </div>
-            <div className="flex shrink-0 gap-1.5">
-              <Chip tone={person.installed ? "ok" : "muted"}>
-                <Icon name={person.installed ? "check" : "minus"} size={16} />
-                מסך הבית
-              </Chip>
-              <Chip tone={person.notified ? "ok" : "muted"}>
-                <Icon name={person.notified ? "check" : "minus"} size={16} />
-                התראות
-              </Chip>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <PeopleGroup
+        icon="home"
+        title="הוסיפו למסך הבית"
+        people={installed}
+        empty="עוד אף אחד לא פתח את האפליקציה מהאייקון במסך הבית."
+      />
+      <PeopleGroup
+        icon="minus"
+        title="עוד לא הוסיפו"
+        people={missing}
+        empty="כולם כבר הוסיפו."
+      />
     </Card>
   );
 }
 
-function Summary({
+type Person = DeviceAdoption[number] & { installed: boolean; notified: boolean };
+
+/**
+ * רשימה מקופלת — `<details>` ולא state: הכרטיס נשאר רכיב שרת בלי JS,
+ * והפתיחה עובדת גם לפני ה-hydration. החץ מסתובב לפי `group-open`.
+ *
+ * ⚠️ **השמות לא נחתכים** (`break-words` ולא `truncate`). בשורה יש רק
+ * תג אחד — "התראות"; מצב מסך הבית כבר אומר הרשימה עצמה — כדי שלשם
+ * יישאר מקום גם בטלפון צר.
+ */
+function PeopleGroup({
   icon,
-  label,
-  value,
+  title,
+  people,
+  empty,
 }: {
-  icon: "home" | "bell";
-  label: string;
-  value: number;
+  icon: "home" | "minus";
+  title: string;
+  people: Person[];
+  empty: string;
 }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl bg-bg-2 px-3.5 py-2.5">
-      <Icon name={icon} size={24} className="shrink-0 text-brand" />
-      <div className="flex flex-col">
-        <span className="font-display text-[28px] leading-tight">
-          {value.toLocaleString("he-IL")}
+    <details className="group rounded-card-sm border border-line">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 [&::-webkit-details-marker]:hidden">
+        <Icon name={icon} size={24} className="shrink-0 text-brand" />
+        <span className="flex-1 font-bold">{title}</span>
+        <span className="font-display text-xl">
+          {people.length.toLocaleString("he-IL")}
         </span>
-        <span className="text-small text-muted">{label}</span>
-      </div>
-    </div>
+        <Icon
+          name="down"
+          size={20}
+          className="shrink-0 text-muted transition-transform group-open:rotate-180"
+        />
+      </summary>
+      {people.length === 0 ? (
+        <p className="border-t border-line px-3.5 py-3 text-small text-muted">
+          {empty}
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line border-t border-line px-3.5">
+          {people.map((person) => (
+            <li key={person.user_id} className="flex items-start gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-bold">
+                  {person.full_name ?? "ללא שם"}
+                </p>
+                <p className="text-small text-muted">{details(person)}</p>
+              </div>
+              <Chip
+                tone={person.notified ? "ok" : "muted"}
+                className="shrink-0 whitespace-nowrap"
+              >
+                <Icon name={person.notified ? "bell" : "minus"} size={16} />
+                {person.notified ? "התראות" : "בלי התראות"}
+              </Chip>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 
