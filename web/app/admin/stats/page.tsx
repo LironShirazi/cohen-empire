@@ -4,7 +4,8 @@ import { AppStatsView } from "@/components/admin/app-stats";
 import { AdminBody, AdminHeader } from "@/components/admin/admin-header";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
-import { getAppStats, getProfile, getUser } from "@/lib/data";
+import { DeviceAdoptionCard } from "@/components/admin/device-adoption";
+import { getAppStats, getDeviceAdoption, getProfile, getUser } from "@/lib/data";
 import { Icon } from "@/components/ui/icon";
 
 export const metadata = {
@@ -37,7 +38,10 @@ export default async function AdminStatsPage(
   const days = RANGES.find((r) => r === requested) ?? 30;
   const includeOwners = params.owners === "1";
 
-  const stats = await getAppStats(days, includeOwners);
+  const [stats, adoption] = await Promise.all([
+    getAppStats(days, includeOwners),
+    getDeviceAdoption(),
+  ]);
 
   const href = (d: number, owners: boolean) =>
     `/admin/stats?days=${d}${owners ? "&owners=1" : ""}`;
@@ -65,6 +69,8 @@ export default async function AdminStatsPage(
             </Chip>
           </Link>
         </div>
+
+        <DeviceAdoptionCard rows={adoption} />
 
         {stats ? (
           <AppStatsView stats={stats} />
