@@ -46,7 +46,7 @@
 ## 2. הסטאק (מ-docs/02-architecture.md)
 
 Next.js (React) + TypeScript · Tailwind CSS עם `dir="rtl"` · Supabase
-(Postgres + Auth Google + Realtime + Storage + RLS) · Leaflet/OSM למפות ·
+(Postgres + Auth Google + Realtime + Storage + RLS) · MapLibre + OpenFreeMap למפות (§8) ·
 Browser Geolocation API · אירוח Vercel. אין שרת נפרד לתחזק.
 
 ## 3. מערכת העיצוב (`claude-design/`) — **חובה לפני בניית UI**
@@ -254,8 +254,20 @@ supabase/migrations/0007_phase2_broadcast.sql        admin_broadcast()
 supabase/migrations/0008_phase2_live_map.sql  team_locations + report_team_location
 supabase/migrations/0032_member_locations.sql member_locations — מיקום לכל שחקן
 web/components/game/location-reporter.tsx     דיווח מהמשתתף (מסך המשחק)
-web/components/admin/live-map.tsx             המפה עצמה (Leaflet)
+web/components/admin/live-map.tsx             המפה עצמה
+web/lib/map.ts                                MapLibre + OpenFreeMap — יצירה, סגנון, עיגולים
 ```
+
+**המפה וקטורית** (MapLibre GL + סגנון positron של OpenFreeMap, חינמי
+ובלי מפתח) — החליפה את Leaflet ואריחי ה-PNG של OSM, שנראו מיושנים
+ומטושטשים בטלפון. `createMap` נועל צפון למעלה (בלי סיבוב והטיה),
+ו-`softenStyle` מחליף את התוויות ל-`name:he` (positron מעדיף אנגלית)
+וצובע מים ופארקים בגוונים רכים. ⚠️ עיגול ברדיוס במטרים אינו קיים
+ב-MapLibre — `circlePolygon` בונה פוליגון GeoJSON. ⚠️ הסמנים הם
+אלמנטי DOM (`.map-player`/`.map-station` ב-globals.css), ושם השחקן
+נכנס ב-`textContent` — לא `innerHTML`. השחקנים **מחליקים** למיקום
+החדש (`glide`, 1.2 שניות) ולא קופצים בכל רענון. בלי WebGL מוצג
+`MapUnavailable` במקום ריבוע ריק.
 
 **הכלל שאסור לשבור:** `team_locations` היא **תצוגה בלבד**. פתיחת משימה
 נשענת אך ורק על הקואורדינטות שנשלחות ל-`arrive_at_station` ומאומתות שם
@@ -758,7 +770,7 @@ web/public/family-tree/js/icons.js   עותק vanilla לעץ (NS.icon) — רק 
 והבורר משווה מחרוזות — התצוגה מורידה את האימוג׳י (`animalName`/`teamInitial`).
 
 ⚠️ **שלושה עותקים של אותם paths:** `icon.tsx`, `iconMarkup` (שם, לסמני
-Leaflet שמקבלים HTML) ו-`icons.js` של העץ. הלב והתג "אני" בתוך ה-SVG
+המפה שמקבלים HTML) ו-`icons.js` של העץ. הלב והתג "אני" בתוך ה-SVG
 של העץ מצוירים ב-`render.js` וה-CSS שלהם משוכפל ב-`export.js` (§4).
 
 ## 21. ספר המתכונים (סבב 7)

@@ -1,16 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Map as LeafletMap, LayerGroup, Marker } from "leaflet";
-import "leaflet/dist/leaflet.css";
+import type {
+  GeoJSONSource,
+  Map as MapLibreMap,
+  Marker,
+  Popup,
+} from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import type { PlayerOnMap } from "@/lib/data";
 import type { Station } from "@/lib/supabase/types";
-import { iconMarkup, teamInitial } from "@/components/ui/icon";
+import { teamInitial } from "@/components/ui/icon";
+import { MapUnavailable } from "@/components/admin/station-map";
 import { distanceMeters } from "@/lib/geo";
+import {
+  TEL_AVIV,
+  boundsAround,
+  boundsOf,
+  circlePolygon,
+  createMap,
+  loadMapLibre,
+  stationElement,
+} from "@/lib/map";
 
-// ה-default של leaflet הוא ה-namespace עצמו (ראו StationMap); בטיפוסים
-// אין default סינתטי, ולכן מציינים את ה-namespace ישירות
-type Leaflet = typeof import("leaflet");
+type MapLibre = typeof import("maplibre-gl");
 
 /** מעל זה המיקום כבר לא "עכשיו" — מסמנים אותו דהוי במקום לשקר */
 const STALE_MS = 10 * 60 * 1000;
@@ -21,19 +34,27 @@ const FOCUS_RADIUS_M = 1000;
 /** מתחת למרחק הזה חברי קבוצה נחשבים "באותה נקודה" בחלון השחקן */
 const TOGETHER_M = 40;
 
+/** כמה זמן לוקח לסמן "לנסוע" למיקום החדש בכל רענון */
+const GLIDE_MS = 1200;
+
+const STATIONS_SOURCE = "stations-radius";
+
 const keyOf = (row: PlayerOnMap) => `${row.team.id}:${row.player.id ?? "team"}`;
 
+type PlayerMarker = { marker: Marker; element: HTMLElement; frame: number };
+
 /**
- * מפת המנהל החיה (docs/01 §4, docs/04 §4) — איפה כל קבוצה נמצאת
- * ממש עכשיו, על רקע התחנות של המירוץ.
+ * מפת המנהל החיה (docs/01 §4, docs/04 §4) — איפה כל שחקן נמצא ממש
+ * עכשיו, על רקע התחנות של המירוץ.
  *
- * **למנהל בלבד.** ה-RLS ב-0008 לא מחזיר שורות למשתתף, וגם המסך הזה
- * חי רק תחת `/admin`. משתתף שיראה איפה כולם — הורג את המתח שהלידרבורד
- * נבנה במיוחד כדי לשמור (docs/02 §3.3).
+ * **למנהל בלבד.** ה-RLS ב-0008/0032 לא מחזיר שורות למשתתף, וגם המסך
+ * הזה חי רק תחת `/admin`. משתתף שיראה איפה כולם — הורג את המתח
+ * שהלידרבורד נבנה במיוחד כדי לשמור (docs/02 §3.3).
  *
- * כמו ב-StationMap, Leaflet נטענת דינמית בתוך useEffect כי היא נוגעת
+ * MapLibre (lib/map.ts) נטענת דינמית בתוך useEffect כי היא נוגעת
  * ב-window. הנתונים מגיעים מרינדור השרת ומתרעננים עם כל הרענון
- * התקופתי של המסך (LivePanel, כל 8 שניות).
+ * התקופתי של המסך (LivePanel, כל 8 שניות) — והסמנים **מחליקים**
+ * למיקום החדש במקום לקפוץ.
  */
 export function LiveMap({
   players,
@@ -42,20 +63,24 @@ export function LiveMap({
   players: PlayerOnMap[];
   stations: Station[];
 }) {
-  // הטעינה של Leaflet היא אסינכרונית, ולכן "המפה מוכנה" חייב להיות
+  // הטעינה אסינכרונית, ולכן "המפה מוכנה" (כולל הסגנון) חייב להיות
   // state ולא ref: אחרת האפקטים שמציירים ירוצו פעם אחת על מפה שעוד
   // לא קיימת, ולא ירוצו שוב עד שהנתונים ישתנו
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  const map = useRef<LeafletMap | null>(null);
-  const teamLayer = useRef<LayerGroup | null>(null);
-  const leaflet = useRef<Leaflet | null>(null);
+  const map = useRef<MapLibreMap | null>(null);
+  const maplibre = useRef<MapLibre | null>(null);
+  const popup = useRef<Popup | null>(null);
+  // השחקן שהחלון שלו פתוח — החלון מתעדכן ונוסע איתו בכל רענון
+  const openKey = useRef<string | null>(null);
+  const latest = useRef<PlayerOnMap[]>(players);
   // ממרכזים פעם אחת בלבד — אחרת כל רענון היה קופץ למנהל את המפה
   // מתחת לאצבע בזמן שהוא מסתכל על פינה מסוימת
   const fitted = useRef(false);
   // סמן לכל שחקן, לפי מפתח יציב. **לא** מוחקים ומציירים מחדש בכל
   // רענון (8 שניות): זה היה סוגר את חלון השחקן שהמנהל פתח עכשיו
-  const markers = useRef(new Map<string, Marker>());
+  const markers = useRef(new Map<string, PlayerMarker>());
   // "לפני X דק׳" ברשימה שמתחת למפה — שעון שמתקדם לבד, כי Date.now()
   // בתוך הרינדור אינו טהור
   const [now, setNow] = useState(() => Date.now());
@@ -69,85 +94,132 @@ export function LiveMap({
     const registry = markers.current;
 
     (async () => {
-      const L = (await import("leaflet")).default;
+      const lib = await loadMapLibre();
       if (cancelled || !container.current || map.current) return;
 
-      const instance = L.map(container.current).setView([32.0853, 34.7818], 12);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
-        maxZoom: 19,
-      }).addTo(instance);
+      let instance: MapLibreMap;
+      try {
+        instance = createMap(lib, container.current, {
+          center: TEL_AVIV,
+          zoom: 12,
+        });
+      } catch (error) {
+        console.error("live map:", error);
+        setFailed(true);
+        return;
+      }
 
-      leaflet.current = L;
-      teamLayer.current = L.layerGroup().addTo(instance);
+      maplibre.current = lib;
       map.current = instance;
-      setReady(true);
+      popup.current = new lib.Popup({
+        offset: 26,
+        maxWidth: "260px",
+        focusAfterOpen: false,
+        className: "map-popup",
+      });
+      popup.current.on("close", () => {
+        openKey.current = null;
+      });
+
+      instance.on("load", () => {
+        instance.addSource(STATIONS_SOURCE, {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+        instance.addLayer({
+          id: "stations-radius-fill",
+          type: "fill",
+          source: STATIONS_SOURCE,
+          paint: { "fill-color": "#0b1b3f", "fill-opacity": 0.06 },
+        });
+        instance.addLayer({
+          id: "stations-radius-line",
+          type: "line",
+          source: STATIONS_SOURCE,
+          paint: {
+            "line-color": "#0b1b3f",
+            "line-opacity": 0.35,
+            "line-width": 1.5,
+            "line-dasharray": [2, 2],
+          },
+        });
+        if (!cancelled) setReady(true);
+      });
     })();
 
     return () => {
       cancelled = true;
+      for (const entry of registry.values()) cancelAnimationFrame(entry.frame);
+      registry.clear();
+      popup.current?.remove();
+      popup.current = null;
       map.current?.remove();
       map.current = null;
-      teamLayer.current = null;
-      leaflet.current = null;
-      registry.clear();
+      maplibre.current = null;
       setReady(false);
     };
   }, []);
 
-  // התחנות קבועות במהלך המירוץ, ולכן נצבעות בשכבה נפרדת שלא מצוירת
-  // מחדש עם כל דגימת מיקום
+  // התחנות קבועות במהלך המירוץ, ולכן נצבעות בנפרד ולא מצוירות מחדש
+  // עם כל דגימת מיקום
   useEffect(() => {
-    const L = leaflet.current;
+    const lib = maplibre.current;
     const instance = map.current;
-    if (!L || !instance) return;
+    if (!ready || !lib || !instance) return;
 
-    const layer = L.layerGroup().addTo(instance);
-    for (const station of stations) {
-      L.marker([station.lat, station.lng], {
-        icon: L.divIcon({
-          html: `<span style="display:block;opacity:.6">${iconMarkup("flag", 20, { color: "#1a1206" })}</span>`,
-          className: "",
-          iconSize: [20, 20],
-          iconAnchor: [10, 18],
-        }),
-      })
-        .addTo(layer)
-        .bindTooltip(station.name);
+    (instance.getSource(STATIONS_SOURCE) as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: stations.map((station) =>
+        circlePolygon(station.lng, station.lat, station.radius_m)
+      ),
+    });
 
-      L.circle([station.lat, station.lng], {
-        radius: station.radius_m,
-        color: "#7a6a55",
-        weight: 1,
-        fillOpacity: 0.06,
-      }).addTo(layer);
-    }
+    const flags = stations.map((station) =>
+      new lib.Marker({ element: stationElement(station.name), anchor: "bottom" })
+        .setLngLat([station.lng, station.lat])
+        .addTo(instance)
+    );
 
     return () => {
-      layer.remove();
+      for (const flag of flags) flag.remove();
     };
   }, [stations, ready]);
 
-  /** קירוב לשחקן (רדיוס קילומטר) ופתיחת החלון שאומר מי הוא */
-  const focus = useCallback((key: string) => {
-    const L = leaflet.current;
+  const showPopup = useCallback((key: string) => {
     const instance = map.current;
-    const marker = markers.current.get(key);
-    if (!L || !instance || !marker) return;
+    const entry = markers.current.get(key);
+    const row = latest.current.find((candidate) => keyOf(candidate) === key);
+    if (!instance || !popup.current || !entry || !row) return;
 
-    instance.flyToBounds(marker.getLatLng().toBounds(FOCUS_RADIUS_M * 2), {
-      duration: 0.6,
-    });
-    // אחרי התעופה — אחרת Leaflet מזיז את המפה פעם נוספת כדי שהחלון
-    // ייכנס למסגרת, באמצע האנימציה
-    instance.once("moveend", () => marker.openPopup());
+    openKey.current = key;
+    popup.current
+      .setLngLat(entry.marker.getLngLat())
+      .setDOMContent(playerPopup(row, latest.current, Date.now()));
+    if (!popup.current.isOpen()) popup.current.addTo(instance);
   }, []);
 
+  /** קירוב לשחקן (רדיוס קילומטר) ופתיחת החלון שאומר מי הוא */
+  const focus = useCallback(
+    (key: string) => {
+      const instance = map.current;
+      const entry = markers.current.get(key);
+      if (!instance || !entry) return;
+
+      const { lng, lat } = entry.marker.getLngLat();
+      instance.fitBounds(boundsAround(lng, lat, FOCUS_RADIUS_M), {
+        duration: 700,
+        padding: 24,
+      });
+      showPopup(key);
+    },
+    [showPopup]
+  );
+
   useEffect(() => {
-    const L = leaflet.current;
+    latest.current = players;
+    const lib = maplibre.current;
     const instance = map.current;
-    const layer = teamLayer.current;
-    if (!L || !instance || !layer) return;
+    if (!ready || !lib || !instance) return;
 
     const now = Date.now();
     const seen = new Set<string>();
@@ -155,36 +227,44 @@ export function LiveMap({
     for (const row of players) {
       const key = keyOf(row);
       seen.add(key);
-      const age = now - new Date(row.location.updated_at).getTime();
-      const latLng: [number, number] = [row.location.lat, row.location.lng];
-      const icon = L.divIcon({
-        className: "",
-        iconSize: [34, 34],
-        iconAnchor: [17, 17],
-        popupAnchor: [0, -16],
-        html: playerMarker(row, age > STALE_MS),
-      });
+      const stale = now - new Date(row.location.updated_at).getTime() > STALE_MS;
+      const target: [number, number] = [row.location.lng, row.location.lat];
 
-      let marker = markers.current.get(key);
-      if (!marker) {
-        marker = L.marker(latLng, { icon })
-          .addTo(layer)
-          .bindTooltip(`${row.player.name} · ${row.team.name}`)
-          .bindPopup("", { closeButton: true, autoPan: true });
-        marker.on("click", () => focus(key));
-        markers.current.set(key, marker);
+      let entry = markers.current.get(key);
+      if (!entry) {
+        const element = document.createElement("div");
+        element.className = "map-player";
+        element.addEventListener("click", (event) => {
+          event.stopPropagation();
+          focus(key);
+        });
+        const marker = new lib.Marker({ element }).setLngLat(target).addTo(instance);
+        entry = { marker, element, frame: 0 };
+        markers.current.set(key, entry);
       } else {
-        marker.setLatLng(latLng);
-        marker.setIcon(icon);
-        marker.setTooltipContent(`${row.player.name} · ${row.team.name}`);
+        glide(entry, target, (position) => {
+          if (openKey.current === key) popup.current?.setLngLat(position);
+        });
       }
-      marker.setPopupContent(playerPopup(row, players, now));
+
+      entry.element.classList.toggle("is-stale", stale);
+      entry.element.title = `${row.player.name} · ${row.team.name}`;
+      entry.element.replaceChildren(playerMarker(row));
     }
 
-    for (const [key, marker] of markers.current) {
+    for (const [key, entry] of markers.current) {
       if (seen.has(key)) continue;
-      marker.remove();
+      cancelAnimationFrame(entry.frame);
+      entry.marker.remove();
       markers.current.delete(key);
+      if (openKey.current === key) popup.current?.remove();
+    }
+
+    // החלון הפתוח מקבל את הנתונים החדשים ("עודכן", "באותה נקודה")
+    const open = openKey.current;
+    const openRow = open ? players.find((row) => keyOf(row) === open) : null;
+    if (openRow) {
+      popup.current?.setDOMContent(playerPopup(openRow, players, now));
     }
 
     // ממקדים על שחקנים ותחנות יחד, כדי ששחקן אחד שתעה רחוק לא
@@ -192,15 +272,19 @@ export function LiveMap({
     if (fitted.current) return;
     const points: [number, number][] = [
       ...players.map(
-        (row) => [row.location.lat, row.location.lng] as [number, number]
+        (row) => [row.location.lng, row.location.lat] as [number, number]
       ),
       ...stations.map(
-        (station) => [station.lat, station.lng] as [number, number]
+        (station) => [station.lng, station.lat] as [number, number]
       ),
     ];
     if (points.length > 0) {
       fitted.current = true;
-      instance.fitBounds(L.latLngBounds(points).pad(0.2));
+      instance.fitBounds(boundsOf(points), {
+        padding: 48,
+        maxZoom: 16,
+        duration: 0,
+      });
     }
   }, [players, stations, ready, focus]);
 
@@ -208,12 +292,14 @@ export function LiveMap({
 
   return (
     <div className="flex flex-col gap-2">
-      <div
-        ref={container}
-        className="h-72 w-full overflow-hidden rounded-card border border-line"
-        // Leaflet מציירת מעל הכל אם לא מרסנים את ה-z-index
-        style={{ zIndex: 0 }}
-      />
+      {failed ? (
+        <MapUnavailable className="h-80" />
+      ) : (
+        <div
+          ref={container}
+          className="map-frame h-80 w-full overflow-hidden rounded-card border border-line md:h-[28rem]"
+        />
+      )}
       {groups.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {groups.map(({ team, rows }) => (
@@ -263,30 +349,61 @@ export function LiveMap({
 /**
  * העיגול של שחקן: צבע הקבוצה, האות הראשונה של **השחקן** במרכז ותג
  * קטן עם האות של הקבוצה — כך שני הורים מאותה קבוצה נראים שונים.
+ * העיצוב (צל, טבעת פועמת, דהייה של מיקום ישן) ב-`.map-player`
+ * ב-globals.css.
  *
- * נבנה כאלמנט DOM ולא כמחרוזת HTML בכוונה: `L.divIcon({html})` שמקבל
- * מחרוזת נכנס ל-`innerHTML` של Leaflet, ואז שם השחקן, שם החיה או
- * הצבע — שדות טקסט חופשי — היו רצים כ-HTML אצל המנהל. כאן
- * `style.background` מסנן ערך לא תקין מעצמו ו-`textContent` לא מפרש
- * markup, אז אין מה לברוח ממנו.
+ * נבנה כאלמנט DOM ולא כמחרוזת HTML בכוונה: שם השחקן, שם החיה והצבע
+ * הם שדות טקסט חופשי, ו-`innerHTML` היה מריץ אותם כ-HTML אצל המנהל.
+ * כאן `style` מסנן ערך לא תקין מעצמו ו-`textContent` לא מפרש markup.
  */
-function playerMarker(row: PlayerOnMap, stale: boolean): HTMLElement {
-  const span = document.createElement("span");
-  span.style.cssText =
-    "position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);font-size:16px;color:#fff;font-family:var(--font-display);cursor:pointer";
-  span.style.background = row.team.color;
-  span.style.opacity = stale ? "0.45" : "1";
-  span.textContent = firstLetter(row.player.name);
+function playerMarker(row: PlayerOnMap): HTMLElement {
+  const dot = document.createElement("span");
+  dot.className = "map-player-dot";
+  dot.style.background = row.team.color;
+  dot.style.setProperty("--team", row.team.color);
+  dot.textContent = firstLetter(row.player.name);
 
   const badge = document.createElement("span");
-  badge.style.cssText =
-    "position:absolute;bottom:-6px;inset-inline-start:-6px;display:flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:#fff;font-size:10px;line-height:1;font-family:var(--font-display)";
+  badge.className = "map-player-badge";
   badge.style.color = row.team.color;
-  badge.style.border = "2px solid";
   badge.style.borderColor = row.team.color;
   badge.textContent = teamInitial(row.team);
-  span.append(badge);
-  return span;
+  dot.append(badge);
+  return dot;
+}
+
+/**
+ * מחליק סמן למיקום החדש במקום לקפוץ אליו — כמו רכב באפליקציית
+ * משלוחים. קפיצה גדולה (מעל 2 ק"מ, למשל טלפון שהתעורר) או לשונית
+ * ברקע מזיזות מיד: אין טעם "לנסוע" לאורך חצי עיר.
+ */
+function glide(
+  entry: PlayerMarker,
+  to: [number, number],
+  onStep: (position: [number, number]) => void
+) {
+  cancelAnimationFrame(entry.frame);
+  const from = entry.marker.getLngLat();
+  const far = distanceMeters(from.lat, from.lng, to[1], to[0]) > 2000;
+  if (far || document.hidden) {
+    entry.marker.setLngLat(to);
+    onStep(to);
+    return;
+  }
+
+  const start = performance.now();
+  const step = (time: number) => {
+    const t = Math.min(1, (time - start) / GLIDE_MS);
+    const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+    const position: [number, number] = [
+      from.lng + (to[0] - from.lng) * eased,
+      from.lat + (to[1] - from.lat) * eased,
+    ];
+    entry.marker.setLngLat(position);
+    onStep(position);
+    if (t < 1) entry.frame = requestAnimationFrame(step);
+  };
+  entry.frame = requestAnimationFrame(step);
 }
 
 /** החלון שנפתח בלחיצה: מי זה, מאיזו קבוצה, ומי מהקבוצה איתו/ה */
@@ -297,7 +414,7 @@ function playerPopup(
 ): HTMLElement {
   const root = document.createElement("div");
   root.dir = "rtl";
-  root.style.cssText = "font-family:var(--font-body);min-width:150px;text-align:right";
+  root.style.cssText = "font-family:var(--font-sans);min-width:150px;text-align:right";
 
   const team = document.createElement("div");
   team.style.cssText = "display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700";
