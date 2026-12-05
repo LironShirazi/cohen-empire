@@ -4,12 +4,16 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isStandalone } from "@/lib/push";
 
 const VISITOR_KEY = "ce-visitor-id";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 // גיבוי למצב פרטי שבו localStorage זורק — מזהה לאורך הביקור בלבד
 let memoryVisitorId: string | null = null;
+
+// נרשם פעם אחת לסשן — אחרי שהשרת אישר שיש משתמש מחובר (0036)
+let installReported = false;
 
 function visitorId(): string {
   try {
@@ -45,6 +49,23 @@ export function PageViewTracker() {
         () => undefined,
         () => undefined
       );
+
+    // ⚠️ "הוסיף למסך הבית" נמדד מתוך האפליקציה המותקנת עצמה — אין
+    // אירוע התקנה אמין (ב-iOS אין בכלל). כל עוד המשתמש לא מחובר השרת
+    // מחזיר false, ונסה שוב במעבר המסך הבא (למשל אחרי ההתחברות)
+    if (!installReported && isStandalone()) {
+      createClient()
+        .rpc("mark_app_installed", {
+          p_visitor_id: visitorId(),
+          p_user_agent: navigator.userAgent,
+        })
+        .then(
+          ({ data }) => {
+            if (data === true) installReported = true;
+          },
+          () => undefined
+        );
+    }
   }, [pathname]);
 
   return null;

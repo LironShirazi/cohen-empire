@@ -942,6 +942,19 @@ supabase/migrations/0029_push_chat.sql       שני מתגים לכל מכשיר
 בשונה מסטורי, **ההתראה כוללת את תחילת ההודעה** (עד 120 תווים) — כמו
 בכל צ'אט, זה כל הטעם שלה.
 
+### מי התקין ומי הפעיל התראות (0036)
+
+```
+supabase/migrations/0036_app_installs.sql   app_installs + mark_app_installed + get_device_adoption
+web/components/admin/device-adoption.tsx    הכרטיס בראש /admin/stats (מנהל-על בלבד)
+```
+
+⚠️ **אין אירוע "הותקן" אמין** (ב-iOS אין `appinstalled` בכלל). לכן
+`PageViewTracker` מדווח מתוך האפליקציה המותקנת עצמה (`isStandalone()`),
+פעם בסשן ורק כשיש משתמש מחובר. מי שהתקין לפני 0036 יופיע אחרי
+הפתיחה הבאה. מנוי Push מאייפון נספר גם כהתקנה — שם אין Push בלי מסך הבית.
+כמו `page_views`: לטבלה אין מדיניות ואין grant.
+
 ## 24. מירוץ בדיקה (0031)
 
 ```
