@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { removeGalleryFiles } from "@/lib/gallery-storage";
 import type { GalleryPhotoRow } from "@/lib/data";
 
 /**
@@ -197,7 +198,8 @@ export async function deletePhotos(photos: GalleryPhotoRow[]) {
     .filter((p) => deleted.has(p.id) && p.storage_path)
     .map((p) => p.storage_path as string);
   if (paths.length > 0) {
-    await supabase.storage.from("gallery").remove(paths);
+    // `r2/…` נמחק מ-R2, והשאר מה-bucket. רק שורות שנמחקו באמת
+    await removeGalleryFiles(paths);
   }
   return deleted.size;
 }
