@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
+import { removeGalleryFile } from "@/lib/gallery-storage";
 import { isVideoUrl } from "@/lib/media";
 import type { GalleryPhotoRow } from "@/lib/data";
 import { useConfirm } from "@/components/ui/confirm";
@@ -18,9 +19,10 @@ import { ManualSaveSheet } from "@/components/gallery/manual-save-sheet";
  * מחדש והכותרת שבעריכה מתאפסת מעצמה — בלי אפקט שמסנכרן state ל-props.
  *
  * ⚠️ סדר המחיקה: קודם השורה, אחר-כך הקובץ. השורה היא מה שהמסך קורא,
- * ואם מחיקת הקובץ תיכשל (מנהל-על שמוחק פריט שמישהו אחר העלה — מדיניות
- * ה-Storage מרשה מחיקת קובץ רק לבעליו) נשאר קובץ יתום ב-bucket, ולא
- * תמונה שבורה על המסך. זה החוב הידוע גם ב-chat-files.
+ * ואם מחיקת הקובץ תיכשל (ב-Supabase: מנהל-על שמוחק פריט שמישהו אחר
+ * העלה — מדיניות ה-Storage מרשה מחיקת קובץ רק לבעליו) נשאר קובץ יתום,
+ * ולא תמונה שבורה על המסך. ב-R2 המחיקה עוברת בראוט אחרי שהשורה ירדה,
+ * אז גם מנהל-על מוחק את הקובץ. זה החוב הידוע גם ב-chat-files.
  */
 export function PhotoLightbox({
   albumName,
@@ -108,7 +110,7 @@ export function PhotoLightbox({
       return setError(deleteError.message);
     }
     if (photo.storage_path) {
-      await supabase.storage.from("gallery").remove([photo.storage_path]);
+      await removeGalleryFile(photo.storage_path);
     }
     setBusy(false);
     onChanged();

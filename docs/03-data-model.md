@@ -185,7 +185,10 @@ erDiagram
 - **`gallery_photos`** — מדיה בגלריה: `album_id`, `url`, `storage_path`,
   `caption`, `uploaded_by`. `album_id` הוא `on delete restrict` — אלבום לא
   נמחק עם המדיה של כולם בתוכו. `storage_path` נשמר כדי שמחיקת שורה תוכל
-  למחוק גם את הקובץ מה-bucket. `race_id` נשאר מ-0001 ואינו בשימוש
+  למחוק גם את הקובץ. העלאה חדשה נשמרת כ-`r2/{albumId}/{uuid}.ext` ב-Cloudflare
+  R2 (הקידומת היא מה שאומר למחיקה לאן לפנות); נתיב בלי הקידומת הוא קובץ
+  ישן ב-bucket `gallery` של Supabase, והוא נשאר שם. `url` הוא הכתובת
+  הציבורית של הבית שבו הקובץ באמת יושב. `race_id` נשאר מ-0001 ואינו בשימוש
 - **`hall_of_fame`** — היכל התהילה: `year`, `race_id?`, `team_name`, `team_color`,
   `members` (jsonb), `photo_url` — כולל הזנה ידנית של 20 שנות היסטוריה שקדמו לאפליקציה.
   נכתבת משני מקורות: `finish_race` עושה upsert לפי `year` בסיום מירוץ, ומנהל-על
