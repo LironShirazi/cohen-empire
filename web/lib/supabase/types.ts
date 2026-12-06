@@ -503,3 +503,11 @@ export type Story = {
   color: number | null;
   created_at: string;
 };
+
+/** שורה בלוח השיאים של משחק הסוכריות (0037, `get_candy_leaderboard`) */
+export type CandyLeaderboardRow = {
+  user_id: string;
+  player_name: string;
+  score: number;
+  created_at: string;
+};

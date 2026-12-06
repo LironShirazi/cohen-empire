@@ -25,6 +25,7 @@ const pageNames: Record<string, string> = {
   "/recipes/new": "מתכון חדש",
   "/recipes/[id]": "מתכון",
   "/recipes/[id]/edit": "עריכת מתכון",
+  "/candy": "משחק הסוכריות עם סבא",
   "/admin": "ניהול",
   "/admin/content": "ניהול — תוכן משפחתי",
   "/admin/stats": "ניהול — סטטיסטיקות",
