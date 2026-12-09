@@ -267,7 +267,9 @@ export default function CandyGame({
             <Rule icon="candy">תפסו בסל את הסוכריות שסבא זורק</Rule>
             <Rule icon="heart">סוכריה שנופלת לדשא — לב אחד פחות</Rule>
             <Rule icon="warning">ברוקולי? לא תופסים!</Rule>
-            <Rule icon="crown">סוכריית זהב = 3 נקודות</Rule>
+            <Rule icon="crown">
+              <span className="font-bold text-gold-lite">סוכריית זהב זוהרת</span> = 3 נקודות
+            </Rule>
           </ul>
           <p className="mt-2 text-xs text-on-navy-muted opacity-80">
             גוררים באצבע · במחשב: חצים או A / D

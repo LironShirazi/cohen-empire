@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "rea
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
   CATCH_Y,
   CATCH_Z,
@@ -45,8 +46,12 @@ export type InputState = { pointerX: number | null; left: boolean; right: boolea
 
 const MAX_CANDIES = 40;
 const MAX_BAD = 12;
-const CANDY_COLORS = ["#e4002b", "#ffd400", "#2e86de", "#1fa363", "#ff7ab6", "#a259ff", "#ff8c1a"];
-const GOLD = new THREE.Color("#ffc61a");
+// ⚠️ בלי צהוב ובלי כתום: הם התבלבלו עם סוכריית הזהב (3 נקודות)
+const CANDY_COLORS = ["#e4002b", "#2e86de", "#1fa363", "#ff7ab6", "#a259ff"];
+/** סוכריית זהב: מתכת מבריקה + הילה זוהרת — שלא יהיה ספק מה היא שווה */
+const MAX_GOLD = 8;
+const GOLD_SCALE = 1.45;
+const WHITE = new THREE.Color("#ffffff");
 const BASKET_SPEED = 7;
 
 type Item = {
@@ -113,6 +118,9 @@ export function CandyScene({
   const basket = useRef<THREE.Group>(null);
   const candyMesh = useRef<THREE.InstancedMesh>(null);
   const badMesh = useRef<THREE.InstancedMesh>(null);
+  const goldMesh = useRef<THREE.InstancedMesh>(null);
+  const haloMesh = useRef<THREE.InstancedMesh>(null);
+  const gl = useThree((s) => s.gl);
 
   // המצלמה מביטה מעט מעל הדשא, באמצע בין סבא לסל
   useLayoutEffect(() => {
@@ -140,9 +148,29 @@ export function CandyScene({
     () => ({
       candy: new THREE.MeshLambertMaterial({ color: "#ffffff" }),
       bad: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      gold: new THREE.MeshStandardMaterial({
+        color: "#ffcf3f",
+        metalness: 1,
+        roughness: 0.2,
+        emissive: "#ffa000",
+        emissiveIntensity: 0.45,
+      }),
+      halo: new THREE.MeshBasicMaterial({
+        map: haloTexture(),
+        color: "#ffd84a",
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      }),
     }),
     []
   );
+  const haloGeo = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
+
+  // מתכת בלי סביבה להשתקף בה יוצאת חומה-כהה. סביבה קטנה לחומר הזהב
+  // בלבד (לא scene.environment — זה היה משנה גם את סבא ואת החצר)
+  useEffect(() => attachShine(gl, mats.gold), [gl, mats.gold]);
 
   const tmp = useMemo(
     () => ({ p: { x: 0, y: 0, z: 0 }, o: new THREE.Object3D() }),
@@ -162,7 +190,11 @@ export function CandyScene({
         onOver,
       });
     }
-    draw(g, dt, tmp, basket.current, candyMesh.current, badMesh.current);
+    draw(g, dt, tmp, basket.current, candyMesh.current, badMesh.current, {
+      gold: goldMesh.current,
+      halo: haloMesh.current,
+      camera,
+    });
   });
 
   // instanceColor נוצר רק בקריאה הראשונה ל-setColorAt; יוצרים מראש
@@ -200,6 +232,17 @@ export function CandyScene({
         ref={badMesh}
         args={[geo.bad, mats.bad, MAX_BAD]}
         frustumCulled={false}
+      />
+      <instancedMesh
+        ref={goldMesh}
+        args={[geo.candy, mats.gold, MAX_GOLD]}
+        frustumCulled={false}
+      />
+      <instancedMesh
+        ref={haloMesh}
+        args={[haloGeo, mats.halo, MAX_GOLD]}
+        frustumCulled={false}
+        renderOrder={2}
       />
     </>
   );
@@ -260,7 +303,7 @@ function tick(
     if (ctx.grandpa?.releasePoint?.(from)) p.th.from = from;
     const color =
       p.th.kind === "gold"
-        ? GOLD
+        ? WHITE // לא בשימוש: לזהב חומר משלו
         : new THREE.Color(CANDY_COLORS[Math.floor(Math.random() * CANDY_COLORS.length)]);
     g.items.push({ kind: p.th.kind, th: p.th, age: 0, color, resolved: false, dead: false });
   }
@@ -317,7 +360,8 @@ function draw(
   tmp: Tmp,
   basket: THREE.Group | null,
   candyMesh: THREE.InstancedMesh | null,
-  badMesh: THREE.InstancedMesh | null
+  badMesh: THREE.InstancedMesh | null,
+  gold: { gold: THREE.InstancedMesh | null; halo: THREE.InstancedMesh | null; camera: THREE.Camera }
 ) {
   if (basket) {
     g.bounce = Math.max(0, g.bounce - dt * 5);
@@ -328,14 +372,27 @@ function draw(
 
   let nc = 0;
   let nb = 0;
+  let ng = 0;
   const o = tmp.o;
   for (const it of g.items) {
     pathAt(it.th, it.age / it.th.flight, tmp.p);
     o.position.set(tmp.p.x, tmp.p.y, tmp.p.z);
     o.rotation.set(it.age * it.th.spin * 0.4, it.age * it.th.spin, 0);
-    o.scale.setScalar(it.kind === "gold" ? 1.3 : 1);
+    o.scale.setScalar(it.kind === "gold" ? GOLD_SCALE : 1);
     o.updateMatrix();
-    if (it.kind === "bad") {
+    if (it.kind === "gold") {
+      if (ng < MAX_GOLD) {
+        gold.gold?.setMatrixAt(ng, o.matrix);
+        // הילה: מול המצלמה תמיד, פועמת ומסתובבת לאט — הקרניים "מנצנצות"
+        const pulse = 1 + Math.sin(it.age * 9) * 0.12;
+        o.quaternion.copy(gold.camera.quaternion);
+        o.rotateZ(it.age * 1.6);
+        o.scale.setScalar(1.05 * pulse);
+        o.updateMatrix();
+        gold.halo?.setMatrixAt(ng, o.matrix);
+        ng++;
+      }
+    } else if (it.kind === "bad") {
       if (nb < MAX_BAD) badMesh?.setMatrixAt(nb++, o.matrix);
     } else if (nc < MAX_CANDIES) {
       candyMesh?.setMatrixAt(nc, o.matrix);
@@ -352,6 +409,62 @@ function draw(
     badMesh.count = nb;
     badMesh.instanceMatrix.needsUpdate = true;
   }
+  for (const m of [gold.gold, gold.halo]) {
+    if (!m) continue;
+    m.count = ng;
+    m.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** סביבה קטנה להשתקפות של מתכת. מחוץ לרכיב — היא משנה את החומר במקום */
+function attachShine(gl: THREE.WebGLRenderer, mat: THREE.MeshStandardMaterial) {
+  const pmrem = new THREE.PMREMGenerator(gl);
+  const room = new RoomEnvironment();
+  const env = pmrem.fromScene(room, 0.04).texture;
+  mat.envMap = env;
+  mat.envMapIntensity = 1.6;
+  mat.needsUpdate = true;
+  room.dispose();
+  pmrem.dispose();
+  return () => env.dispose();
+}
+
+/** הילת הזהב: זוהר רך במרכז + ארבע קרני כוכב. מצויר פעם אחת על canvas */
+function haloTexture() {
+  const S = 128;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const x = c.getContext("2d")!;
+  const r = S / 2;
+  const glow = x.createRadialGradient(r, r, 0, r, r, r);
+  glow.addColorStop(0, "rgba(255,255,255,1)");
+  glow.addColorStop(0.18, "rgba(255,236,150,0.95)");
+  glow.addColorStop(0.45, "rgba(255,190,40,0.45)");
+  glow.addColorStop(1, "rgba(255,160,0,0)");
+  x.fillStyle = glow;
+  x.fillRect(0, 0, S, S);
+  x.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 4; i++) {
+    x.save();
+    x.translate(r, r);
+    x.rotate((i * Math.PI) / 4);
+    const ray = x.createLinearGradient(-r, 0, r, 0);
+    ray.addColorStop(0, "rgba(255,230,140,0)");
+    ray.addColorStop(0.5, i % 2 ? "rgba(255,240,180,0.55)" : "rgba(255,250,220,0.9)");
+    ray.addColorStop(1, "rgba(255,230,140,0)");
+    x.fillStyle = ray;
+    x.beginPath();
+    x.moveTo(-r, 0);
+    x.lineTo(0, i % 2 ? -2 : -3.5);
+    x.lineTo(r, 0);
+    x.lineTo(0, i % 2 ? 2 : 3.5);
+    x.closePath();
+    x.fill();
+    x.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function loseLife(g: Game, grandpa: GrandpaHandle | null) {
