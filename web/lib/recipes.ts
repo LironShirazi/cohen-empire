@@ -67,10 +67,6 @@ export function splitMatch(
   return [text, "", ""];
 }
 
-export function servingsLabel(servings: number): string {
-  return servings === 1 ? "מנה אחת" : `${servings} מנות`;
-}
-
 /** תקרות התוכן — זהות ל-check constraints של 0023 */
 export const RECIPE_LIMITS = {
   name: 80,

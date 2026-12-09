@@ -8,13 +8,13 @@ import { useConfirm } from "@/components/ui/confirm";
 import { startNavProgress } from "@/components/ui/navigation-progress";
 import { RecipeImage, StepNumber, rb } from "@/components/recipes/rb";
 import { createClient } from "@/lib/supabase/client";
-import { RECIPE_LIMITS, servingsLabel } from "@/lib/recipes";
+import { RECIPE_LIMITS } from "@/lib/recipes";
 import { deleteRecipeFiles } from "@/lib/recipe-actions";
 import type { RecipeDetail } from "@/lib/recipes-data";
 
 /**
  * דף מתכון (7b) — סדר קבוע מלמעלה למטה: תמונה, שם, של מי (ובקטן —
- * מי הוסיף), מנות, רכיבים, שלבים ממוספרים, ובסוף שאלות.
+ * מי הוסיף), רכיבים, שלבים ממוספרים (שניהם עם סימון וי), ובסוף שאלות.
  *
  * "כתב גדול" מגדיל את גוף המתכון מ-18 ל-22px — למי שמבשל עם הטלפון
  * על השיש ומתקשה לקרוא. הסימון של רכיבים הוא מקומי בלבד: הוא עוזר
@@ -124,9 +124,6 @@ export function RecipeView({
         </div>
 
         <div className="mt-4 flex items-center gap-2.5">
-          <span className="rounded-full bg-rb-green-soft px-4 py-2 text-[17px] font-bold text-rb-green-deep">
-            כ-{servingsLabel(recipe.servings)}
-          </span>
           <button
             type="button"
             aria-pressed={big}
@@ -160,22 +157,31 @@ export function RecipeView({
           ) : null}
 
           <h2 className={rb.section}>אופן ההכנה</h2>
+          <p className={`mb-1 text-[15px] ${rb.muted}`}>אפשר לסמן שלבים שכבר עשיתם</p>
           {recipe.steps.map((step, i) => (
-            <div key={i} className="flex gap-3.5 py-3">
+            <label
+              key={i}
+              className="group flex cursor-pointer gap-3.5 border-b border-rb-line py-3 has-checked:text-rb-muted"
+            >
               <StepNumber n={i + 1} />
               <div className="min-w-0 flex-1 whitespace-pre-line">
-                {step.text}
+                <span className="group-has-checked:line-through">{step.text}</span>
                 {step.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={step.image_url}
                     alt={`תמונה לשלב ${i + 1}`}
                     loading="lazy"
-                    className="mt-2.5 max-h-[320px] w-full rounded-[14px] object-cover"
+                    className="mt-2.5 max-h-[320px] w-full rounded-[14px] object-cover group-has-checked:opacity-50"
                   />
                 ) : null}
               </div>
-            </div>
+              <input
+                type="checkbox"
+                aria-label={`שלב ${i + 1} בוצע`}
+                className="mt-1 size-[26px] flex-none accent-rb-green"
+              />
+            </label>
           ))}
 
           <h2 className={rb.section}>שאלות על המתכון</h2>
