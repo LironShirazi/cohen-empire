@@ -5,16 +5,15 @@ import type { LeaderboardState } from "@/lib/candy-scores";
 
 /**
  * לוח השיאים בתוך המשחק — התוצאה הטובה של כל שחקן (0037).
+ * הרשימה המלאה — גם במסך הפתיחה וגם בסוף סיבוב (עד התקרה של השרת).
  * בלי המיגרציה (או בלי Supabase) מוצג "בקרוב" ולא שגיאה.
  */
 export function CandyLeaderboard({
   state,
   myId,
-  limit,
 }: {
   state: LeaderboardState | null;
   myId: string | null;
-  limit: number;
 }) {
   return (
     <section className="mt-5 text-start">
@@ -35,7 +34,7 @@ export function CandyLeaderboard({
         </p>
       ) : (
         <ol className="space-y-1.5">
-          {state.rows.slice(0, limit).map((row, i) => (
+          {state.rows.map((row, i) => (
             <li
               key={row.user_id}
               className={`flex items-center gap-2.5 rounded-xl px-3 py-2 ${

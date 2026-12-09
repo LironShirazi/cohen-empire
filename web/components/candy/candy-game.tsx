@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { START_LIVES } from "@/lib/candy-engine";
 import {
+  CANDY_BOARD_MAX,
   fetchCandyLeaderboard,
   saveCandyScore,
   stashPendingScore,
@@ -49,7 +50,7 @@ export default function CandyGame({
   const stage = useRef<HTMLDivElement>(null);
 
   const loadBoard = useCallback(async () => {
-    setBoard(await fetchCandyLeaderboard(10));
+    setBoard(await fetchCandyLeaderboard(CANDY_BOARD_MAX));
   }, []);
 
   const flash = useCallback((text: string) => {
@@ -275,7 +276,7 @@ export default function CandyGame({
             <Icon name="play" size={22} />
             יאללה, מתחילים!
           </Button>
-          <CandyLeaderboard state={board} myId={userId} limit={5} />
+          <CandyLeaderboard state={board} myId={userId} />
           {!signedIn ? (
             <p className="mt-2 text-xs text-on-navy-muted opacity-80">
               משחקים גם בלי להתחבר · כדי להיכנס ללוח השיאים צריך להתחבר
@@ -316,7 +317,7 @@ export default function CandyGame({
             <Icon name="back" size={20} />
             חזרה למסך הבית
           </Link>
-          <CandyLeaderboard state={board} myId={userId} limit={10} />
+          <CandyLeaderboard state={board} myId={userId} />
         </Overlay>
       ) : null}
     </div>
