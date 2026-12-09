@@ -61,6 +61,8 @@ const paths = {
   me: <><circle cx="11" cy="8" r="3.4" /><path d="M4.5 20c0-3.5 2.9-5.8 6.5-5.8s6.5 2.3 6.5 5.8" /><circle cx="19" cy="6" r="2.4" fill="currentColor" stroke="none" /></>,
   child: <><circle cx="12" cy="8.5" r="2.8" /><path d="M7.8 20c0-2.9 1.9-4.8 4.2-4.8s4.2 1.9 4.2 4.8" /></>,
   tree: <><rect x="9" y="3" width="6" height="4.6" rx="1.6" /><rect x="2.5" y="16" width="6" height="4.6" rx="1.6" /><rect x="15.5" y="16" width="6" height="4.6" rx="1.6" /><path d="M12 7.6v4.4M5.5 16v-4h13v4" /></>,
+  // סוכריה עטופה — משחק הסוכריות עם סבא (/candy)
+  candy: <><circle cx="12" cy="12" r="4.2" /><path d="M7.9 10.8 3 7.5v9l4.9-3.3M16.1 10.8 21 7.5v9l-4.9-3.3" /><path d="M10.4 9.6c1.4.8 1.9 2.9 1.2 4.8" /></>,
   heart: <path d="M12 20.3S3.8 15.2 3.8 9.9A4.4 4.4 0 0 1 12 7.1a4.4 4.4 0 0 1 8.2 2.8c0 5.3-8.2 10.4-8.2 10.4z" fill="currentColor" stroke="none" />,
   crown: <path d="M3.5 18.5h17L19.2 8l-4.4 3.6L12 5.2 9.2 11.6 4.8 8z" />,
   trophy: <><path d="M8 4h8v5.5a4 4 0 0 1-8 0z" /><path d="M8 5.5H5v2a3 3 0 0 0 3 3M16 5.5h3v2a3 3 0 0 1-3 3" /><path d="M12 13.5v3.5M8.5 20h7" /></>,

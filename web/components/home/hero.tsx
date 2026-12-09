@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Countdown } from "@/components/countdown";
 import { Chip } from "@/components/ui/chip";
 import type { Race } from "@/lib/supabase/types";
@@ -73,6 +74,22 @@ export function HomeHero({
             </p>
           )}
         </div>
+
+        {/* משחק הסוכריות — חץ שיוצא מהשעון (docs/candy-game.md). פתוח
+            לכולם, גם בלי מירוץ ובלי התחברות, ולכן מחוץ לתנאי של השעון.
+            ה-3D עצמו נטען רק ב-/candy — כאן זה קישור בלבד */}
+        <Link
+          href="/candy"
+          className="candy-arrow-link mx-auto flex w-fit flex-col items-center"
+        >
+          <span aria-hidden className="h-3.5 w-0.5 rounded-full bg-gold-lite/70" />
+          <span className="candy-arrow-nudge">
+            <span className="candy-arrow inline-flex min-h-11 items-center gap-1.5 bg-gold-lite text-[15px] font-extrabold text-ink">
+              <Icon name="candy" size={20} />
+              בואו לזרוק סוכריות עם סבא
+            </span>
+          </span>
+        </Link>
 
         {race?.status === "live" ? (
           <p className="mt-3 flex items-center justify-center gap-2 text-sm font-bold text-on-navy-muted">

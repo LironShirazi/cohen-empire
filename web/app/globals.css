@@ -750,3 +750,45 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     animation: none;
   }
 }
+
+/* ── משחק הסוכריות עם סבא (/candy, docs/candy-game.md) ──────────────
+   הכפתור יוצא מהשעון בדף הבית: קו זהב קצר יורד מהאריחים, ובסופו
+   תג בצורת חץ. החוד בשמאל — "קדימה" בעברית — והזנב המחורץ בימין. */
+.candy-arrow {
+  clip-path: polygon(0 50%, 18px 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 18px 100%);
+  padding-inline: 24px 28px;
+}
+.candy-arrow-link:hover .candy-arrow,
+.candy-arrow-link:focus-visible .candy-arrow {
+  filter: brightness(1.06);
+}
+.candy-arrow-nudge {
+  animation: candy-nudge 1.8s ease-in-out infinite;
+}
+@keyframes candy-nudge {
+  0%,
+  70%,
+  100% {
+    transform: translateX(0);
+  }
+  80% {
+    transform: translateX(-5px);
+  }
+  90% {
+    transform: translateX(0);
+  }
+}
+.candy-pop {
+  animation: candy-pop 0.28s ease-out;
+}
+@keyframes candy-pop {
+  from {
+    transform: scale(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .candy-arrow-nudge,
+  .candy-pop {
+    animation: none;
+  }
+}

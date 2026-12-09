@@ -1023,3 +1023,29 @@ web/components/admin/create-test-race-form.tsx
 ⚠️ **להחיל את 0031 לפני שמשתמשים בכפתור.** בלי העמודה יצירת מירוץ
 הבדיקה נכשלת עם הודעה שמבקשת את המיגרציה; שאר האפליקציה ממשיכה
 לעבוד, כי הסינון בקוד מתייחס לעמודה חסרה כאל מירוץ אמיתי.
+
+## 25. משחק הסוכריות עם סבא (0037)
+
+```
+web/app/candy/page.tsx                  הראוט — פתוח לכולם
+web/components/candy/                   המשחק (R3F) — נטען רק דרך candy-loader.tsx
+web/lib/candy-engine.ts · candy-scores.ts
+supabase/migrations/0037_candy_game_scores.sql
+```
+
+הכניסה: חץ זהוב מתחת לשעון בדף הבית. סבא הוא `web/public/models/grandpa.glb`
+(Rodin, meshopt + WebP, חמישה קליפים: idle/throw/celebrate/sad/happy); בלעדיו —
+סבא-הפרימיטיבים. הפירוט המלא — איך הקובץ נבנה, תזמון הזריקה (`GLB_THROW`)
+ומאיפה הסוכריה יוצאת — ב-[docs/candy-game.md](docs/candy-game.md).
+
+⚠️ **meshopt ולא Draco** — `useGLTF(..., false, true)`, בלי מפענח מ-CDN.
+
+⚠️ **three.js רק מאחורי `next/dynamic` עם `ssr:false`** (ב-`candy-loader.tsx`,
+רכיב לקוח). ייבוא ישיר מכל מקום אחר מכניס כמה מאות KB לדף הבית.
+
+⚠️ **מצב המשחק ב-ref ולא ב-state.** הלוגיקה ב-`tick()`/`draw()` מחוץ לרכיב —
+ה-React Compiler (lint) אוסר לשנות בתוך הרכיב ערך שעבר דרך effect.
+
+⚠️ **שמירה בלוח רק למחובר, והשם נקבע בטריגר מהפרופיל.** תקרת 8 נקודות
+לשנייה ב-CHECK — שינוי ניקוד/קצב ב-`candy-engine.ts` חייב להישאר מתחתיה.
+בלי המיגרציה הלוח מציג "בקרוב" והמשחק עובד.
