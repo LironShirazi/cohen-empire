@@ -989,6 +989,8 @@ supabase/migrations/0029_push_chat.sql       שני מתגים לכל מכשיר
 
 ```
 supabase/migrations/0036_app_installs.sql   app_installs + mark_app_installed + get_device_adoption
+supabase/migrations/0038_android_installs.sql `opened` — הותקן באנדרואיד בלי שנפתח מהאייקון
+web/lib/install.ts                          זיהוי פלטפורמה/התקנה + reportInstall
 web/components/admin/device-adoption.tsx    הכרטיס בראש /admin/stats (מנהל-על בלבד)
 ```
 
@@ -997,6 +999,21 @@ web/components/admin/device-adoption.tsx    הכרטיס בראש /admin/stats (
 פעם בסשן ורק כשיש משתמש מחובר. מי שהתקין לפני 0036 יופיע אחרי
 הפתיחה הבאה. מנוי Push מאייפון נספר גם כהתקנה — שם אין Push בלי מסך הבית.
 כמו `page_views`: לטבלה אין מדיניות ואין grant.
+
+**אנדרואיד שונה (0038, `lib/install.ts`).** שם Push עובד מכרום **בלי**
+התקנה, ולכן "התראות בלי מסך הבית" הוא מצב תקין. מנגד הדפדפן כן יודע:
+`appinstalled` (מאזין גלובלי ב-`PageViewTracker`, נשמר ב-localStorage
+עד שיש משתמש מחובר) ו-`getInstalledRelatedApps()` (דרך
+`related_applications` ב-manifest, עם `siteUrl` מ-`lib/site.ts`). שניהם
+נרשמים עם `opened = false` — "הותקן, עוד לא נפתח מהאייקון"; פתיחה
+מהאייקון מעלה ל-`true` ולא יורדת. ⚠️ `reportInstall` שולח `p_opened`
+רק כשהוא `false`, כדי שפתיחה מהאייקון תירשם גם לפני 0038.
+
+**המדריך בגיליון לפי דפדפן** (`InstallSteps`, `installPlatform()`):
+ספארי / כרום באייפון / כרום באנדרואיד / סמסונג / דפדפן פנימי של
+וואטסאפ-פייסבוק (שם אין התקנה — קודם "פתיחה בדפדפן") / מחשב.
+⚠️ בכרום באנדרואיד: **"התקנה" ולא "יצירת קיצור דרך"** — קיצור נפתח
+בדפדפן, לא במסך מלא, ולא נספר.
 
 ## 24. מירוץ בדיקה (0031)
 

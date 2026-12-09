@@ -7,6 +7,7 @@ import { TestModeBanner } from "@/components/game/test-mode-banner";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { ConfirmProvider } from "@/components/ui/confirm";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
 // הפונטים של מערכת העיצוב: Rubik לגוף, Secular One לכותרות
@@ -25,14 +26,7 @@ const TITLE = "המירוץ למיליון — אימפריית כהן";
 const DESCRIPTION =
   "אפליקציית המירוץ המשפחתי השנתי של משפחת כהן — מסורת של 20+ שנה ביום העצמאות";
 
-// כתובת מלאה נדרשת ל-og:image. בוורסל `VERCEL_PROJECT_PRODUCTION_URL` מצביע
-// על דומיין הפרודקשן גם מתוך preview — בשונה מ-`VERCEL_URL` שמשתנה לכל דיפלוי,
-// והיה גורם לקישור משותף להצביע על דיפלוי חולף
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : "http://localhost:3000");
+// כתובת מלאה נדרשת ל-og:image — ההסבר ב-lib/site.ts
 
 // האייקונים ותמונת השיתוף מגיעים מקונבנציית הקבצים של Next
 // (`app/icon.png`, `app/apple-icon.png`, `app/opengraph-image.png`)

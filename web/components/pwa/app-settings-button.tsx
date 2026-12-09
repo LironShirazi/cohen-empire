@@ -1,13 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import {
-  currentPrefs,
-  isIos,
+  installedFromBrowser,
+  installPlatform,
   isStandalone,
+  type InstallPlatform,
+} from "@/lib/install";
+import {
+  currentPrefs,
   pushSupport,
   setPushPrefs,
   syncPushSubscription,
@@ -40,14 +44,19 @@ function readSeen(): boolean {
  * נדחק מחוץ למסך ברגע שיש כמה סטוריז. והוא בכוונה לא נראה כמו סטורי
  * של מישהו: פעמון במקום תמונה, טבעת מקווקוות במקום צבעונית.
  *
- * אנדרואיד: `beforeinstallprompt` נתפס וההתקנה נפתחת בלחיצה. iOS: אין
- * API להתקנה — צעדים. וגם: **Push שם עובד רק מאפליקציה שהותקנה**, ולכן
- * בספארי רגיל אין מתג אלא הסבר — בקשת הרשאה שם לא הייתה עושה כלום.
+ * אנדרואיד: `beforeinstallprompt` נתפס וההתקנה נפתחת בלחיצה; בלעדיו —
+ * צעדים לפי הדפדפן (כרום / סמסונג). התראות שם עובדות גם בלי התקנה.
+ * iOS: אין API להתקנה — צעדים. וגם: **Push שם עובד רק מאפליקציה
+ * שהותקנה**, ולכן בספארי רגיל אין מתג אלא הסבר — בקשת הרשאה שם לא
+ * הייתה עושה כלום. בדפדפן של וואטסאפ/פייסבוק אין התקנה בכלל — קודם
+ * יוצאים לדפדפן. המדריך עצמו ב-`InstallSteps`.
  */
 export function AppSettingsButton() {
   const [ready, setReady] = useState(false);
   const [installed, setInstalled] = useState(false);
-  const [ios, setIos] = useState(false);
+  // אנדרואיד: מותקן, אבל נכנסו מהדפדפן ולא מהאייקון
+  const [installedElsewhere, setInstalledElsewhere] = useState(false);
+  const [platform, setPlatform] = useState<InstallPlatform>("desktop");
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
   const [support, setSupport] = useState<PushSupport>("unsupported");
   // `null` = למכשיר אין מנוי (שני המתגים כבויים)
@@ -60,7 +69,8 @@ export function AppSettingsButton() {
   const refresh = useCallback(async () => {
     const saved = await currentPrefs().catch(() => null);
     setInstalled(isStandalone());
-    setIos(isIos());
+    setInstalledElsewhere(await installedFromBrowser().catch(() => false));
+    setPlatform(installPlatform());
     setSupport(pushSupport());
     setPrefs(saved);
     setSeen(readSeen());
@@ -249,38 +259,30 @@ export function AppSettingsButton() {
                 <Icon name="check" size={16} />
                 כבר על מסך הבית
               </p>
+            ) : installedElsewhere ? (
+              <p className="text-small text-muted">
+                <span className="font-bold text-ok">כבר מותקנת.</span> בפעם הבאה
+                פתחו מהאייקון במסך הבית ולא מהדפדפן.
+              </p>
             ) : (
-              <p className="text-small text-muted">פתיחה במסך מלא, בלחיצה אחת</p>
+              <p className="text-small text-muted">
+                {platform.startsWith("android")
+                  ? "פתיחה במסך מלא, בלחיצה אחת. ההתראות עובדות גם בלי זה."
+                  : "פתיחה במסך מלא, בלחיצה אחת"}
+              </p>
             )}
           </div>
         </section>
 
-        {!installed && installEvent ? (
+        {!installed && !installedElsewhere && installEvent ? (
           <Button size="lg" className="mt-4 w-full" onClick={install}>
             <Icon name="download" size={24} />
             הוספה למסך הבית
           </Button>
         ) : null}
 
-        {!installed && !installEvent ? (
-          <ol className="mt-3 flex list-decimal flex-col gap-2 ps-5 text-[17px]">
-            {ios ? (
-              <>
-                <li>
-                  לוחצים על כפתור השיתוף{" "}
-                  <Icon name="shareIos" size={20} className="inline-block align-text-bottom text-brand" />{" "}
-                  בסרגל של ספארי.
-                </li>
-                <li>בוחרים &quot;הוספה למסך הבית&quot;.</li>
-              </>
-            ) : (
-              <>
-                <li>פותחים את תפריט הדפדפן (שלוש הנקודות).</li>
-                <li>בוחרים &quot;התקנת אפליקציה&quot; או &quot;הוספה למסך הבית&quot;.</li>
-              </>
-            )}
-            <li>פותחים מהאייקון החדש, ומתחברים בו פעם אחת.</li>
-          </ol>
+        {!installed && !installedElsewhere && !installEvent ? (
+          <InstallSteps platform={platform} />
         ) : null}
 
         <Button variant="quiet" className="mt-5 w-full" onClick={() => setOpen(false)}>
@@ -288,6 +290,108 @@ export function AppSettingsButton() {
         </Button>
       </Sheet>
     </>
+  );
+}
+
+/** שם התפריט במילים + הסמל שלו, כמו שהוא נראה על המסך */
+function Glyph({ children }: { children: ReactNode }) {
+  return (
+    <span className="mx-0.5 inline-grid min-w-6 place-items-center rounded-md bg-bg-2 px-1.5 font-extrabold text-ink">
+      {children}
+    </span>
+  );
+}
+
+/**
+ * הצעדים להוספה למסך הבית — לכל דפדפן התפריט שלו. כל עוד אפשר, השמות
+ * הם כמו שהם מופיעים בממשק בעברית, כדי שמה שכתוב כאן ייראה על המסך.
+ *
+ * ⚠️ באנדרואיד **"התקנה" ולא "קיצור דרך"**: קיצור דרך פותח את הדפדפן
+ * ולא אפליקציה — לא מסך מלא, ולא נספר בסטטיסטיקות.
+ */
+function InstallSteps({ platform }: { platform: InstallPlatform }) {
+  const steps: ReactNode[] = (() => {
+    switch (platform) {
+      case "ios-safari":
+        return [
+          <>
+            לוחצים על כפתור השיתוף{" "}
+            <Icon name="shareIos" size={20} className="inline-block align-text-bottom text-brand" />{" "}
+            בסרגל של ספארי (למטה, או למעלה באייפד).
+          </>,
+          <>גוללים מעט ובוחרים &quot;הוספה למסך הבית&quot;, ואז &quot;הוספה&quot;.</>,
+          <>פותחים מהאייקון החדש, ומתחברים בו פעם אחת.</>,
+          <>רק משם אפשר להדליק התראות באייפון.</>,
+        ];
+      case "ios-other":
+        return [
+          <>
+            לוחצים על כפתור השיתוף{" "}
+            <Icon name="shareIos" size={20} className="inline-block align-text-bottom text-brand" />{" "}
+            בשורת הכתובת (בכרום — בצד הכתובת למעלה).
+          </>,
+          <>בוחרים &quot;הוספה למסך הבית&quot;. לא מופיע? פותחים את הקישור בספארי ומשם.</>,
+          <>פותחים מהאייקון החדש, ומתחברים בו פעם אחת.</>,
+          <>רק משם אפשר להדליק התראות באייפון.</>,
+        ];
+      case "android-chrome":
+        return [
+          <>
+            לוחצים על שלוש הנקודות <Glyph>⋮</Glyph> בפינה העליונה של כרום.
+          </>,
+          <>בוחרים &quot;הוספה למסך הבית&quot; (או &quot;התקנת אפליקציה&quot;).</>,
+          <>
+            אם נפתח חלון עם שתי אפשרויות — בוחרים <b>&quot;התקנה&quot;</b> ולא
+            &quot;יצירת קיצור דרך&quot;.
+          </>,
+          <>מעכשיו פותחים מהאייקון במסך הבית.</>,
+        ];
+      case "android-samsung":
+        return [
+          <>
+            לוחצים על התפריט <Glyph>☰</Glyph> בסרגל התחתון של הדפדפן.
+          </>,
+          <>בוחרים &quot;הוספת דף אל&quot;, ואז &quot;מסך הבית&quot;.</>,
+          <>מעכשיו פותחים מהאייקון במסך הבית.</>,
+        ];
+      case "android-other":
+        return [
+          <>
+            הכי פשוט מכרום: פותחים את הקישור בכרום ולוחצים <Glyph>⋮</Glyph> ←
+            &quot;הוספה למסך הבית&quot; ← &quot;התקנה&quot;.
+          </>,
+          <>בדפדפן אחר — מחפשים בתפריט שלו &quot;הוספה למסך הבית&quot; או &quot;התקנה&quot;.</>,
+          <>מעכשיו פותחים מהאייקון במסך הבית.</>,
+        ];
+      case "in-app":
+        return [
+          <>
+            הקישור נפתח בתוך אפליקציה אחרת (וואטסאפ, פייסבוק), ומשם אי אפשר
+            להוסיף למסך הבית.
+          </>,
+          <>
+            לוחצים על התפריט <Glyph>⋮</Glyph> או <Glyph>···</Glyph> ובוחרים
+            &quot;פתיחה בדפדפן&quot; (באייפון: &quot;פתיחה בספארי&quot;).
+          </>,
+          <>שם פותחים שוב את &quot;התראות&quot; וממשיכים לפי ההוראות.</>,
+        ];
+      case "desktop":
+        return [
+          <>
+            בכרום או באדג׳: לוחצים על סמל ההתקנה בקצה שורת הכתובת, או
+            בתפריט <Glyph>⋮</Glyph> ← &quot;התקנה&quot;.
+          </>,
+          <>האפליקציה תיפתח בחלון משלה ותופיע עם שאר התוכנות.</>,
+        ];
+    }
+  })();
+
+  return (
+    <ol className="mt-3 flex list-decimal flex-col gap-2 ps-5 text-[17px]">
+      {steps.map((step, i) => (
+        <li key={i}>{step}</li>
+      ))}
+    </ol>
   );
 }
 

@@ -4,6 +4,7 @@
  * הזרימה: Service Worker (`public/sw.js`) ← הרשאה ← `pushManager.subscribe`
  * ← שמירת המנוי ב-`save_push_subscription` (0028). השליחה בשרת.
  */
+import { isIosDevice, isStandalone } from "@/lib/install";
 import { createClient } from "@/lib/supabase/client";
 
 export const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
@@ -15,29 +16,14 @@ export type PushSupport =
   | "denied" // המשתמש חסם בהגדרות הדפדפן — אי אפשר לבקש שוב
   | "ready"; // אפשר לבקש הרשאה / כבר ניתנה
 
-export function isStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    // iOS Safari — לפני שתמך ב-display-mode
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
-export function isIos(): boolean {
-  if (typeof navigator === "undefined") return false;
-  // iPadOS 13+ מזדהה כ-Macintosh; מזהים לפי מגע
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
+// הזיהוי עצמו חי ב-lib/install.ts — כאן רק השמות הישנים
+export { isStandalone, isIosDevice as isIos } from "@/lib/install";
 
 export function pushSupport(): PushSupport {
   if (typeof window === "undefined" || !VAPID_PUBLIC_KEY) return "unsupported";
   const hasApis =
     "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  if (!hasApis) return isIos() && !isStandalone() ? "needs-install" : "unsupported";
+  if (!hasApis) return isIosDevice() && !isStandalone() ? "needs-install" : "unsupported";
   if (Notification.permission === "denied") return "denied";
   return "ready";
 }

@@ -444,16 +444,25 @@ export type AppStats = {
 };
 
 /**
- * מה שמחזירה get_device_adoption (0036) — למנהל-על בלבד. שורה לכל בן
- * משפחה שהתחבר אי פעם. `installs` — מכשירים שבהם האפליקציה נפתחה
- * כמותקנת (מסך הבית); `push` — מכשירים עם מנוי התראות. זמנים בשעון
+ * מה שמחזירה get_device_adoption (0036, 0038) — למנהל-על בלבד. שורה לכל
+ * בן משפחה שהתחבר אי פעם. `installs` — מכשירים שבהם האפליקציה מותקנת
+ * (נפתחה מהאייקון, או באנדרואיד — זוהתה מהדפדפן); `push` — מכשירים עם מנוי התראות. זמנים בשעון
  * ירושלים בלי אזור זמן, כמו `AppStats`.
  */
 export type DeviceAdoption = {
   user_id: string;
   full_name: string | null;
   is_owner: boolean;
-  installs: { user_agent: string | null; first_seen: string; last_seen: string }[];
+  installs: {
+    user_agent: string | null;
+    /**
+     * נפתח מהאייקון (0038). `false` = זוהה כמותקן מהדפדפן באנדרואיד ועוד
+     * לא נפתח משם. חסר לפני 0038 — אז כל השורות הן פתיחה
+     */
+    opened?: boolean;
+    first_seen: string;
+    last_seen: string;
+  }[];
   push: {
     user_agent: string | null;
     stories: boolean;
