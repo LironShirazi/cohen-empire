@@ -39,11 +39,14 @@ export function PlaceholderGrandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
   const head = useRef<THREE.Group>(null);
   const armR = useRef<THREE.Group>(null);
   const armL = useRef<THREE.Group>(null);
-  const action = useRef<{ name: GrandpaAction; start: number }>({ name: "idle", start: 0 });
+  const action = useRef<{ name: GrandpaAction; start: number; hold?: boolean }>({
+    name: "idle",
+    start: 0,
+  });
   const clock = useRef(0);
 
   useImperativeHandle(ref, () => ({
-    play(name) {
+    play(name, options) {
       // זריקה לא קוטעת שמחה או עצב — הן הרגע הרגשי, והזריקה הבאה תגיע
       const cur = action.current;
       const busy =
@@ -51,7 +54,7 @@ export function PlaceholderGrandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
         cur.name !== "throw" &&
         clock.current - cur.start < ACTION_SECONDS[cur.name];
       if (name === "throw" && busy) return;
-      action.current = { name, start: clock.current };
+      action.current = { name, start: clock.current, hold: options?.hold };
     },
   }));
 
@@ -70,7 +73,7 @@ export function PlaceholderGrandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
     const t = clock.current;
     const a = action.current;
     let local = t - a.start;
-    if (a.name !== "idle" && local > ACTION_SECONDS[a.name]) {
+    if (a.name !== "idle" && !a.hold && local > ACTION_SECONDS[a.name]) {
       action.current = { name: "idle", start: t };
       local = 0;
     }
@@ -118,7 +121,7 @@ export function PlaceholderGrandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
       headRotY = 0;
     } else if (name === "sad") {
       headRotX = 0.38;
-      headRotY = Math.sin(local * 9) * 0.25 * (1 - local / ACTION_SECONDS.sad);
+      headRotY = Math.sin(local * 9) * 0.25 * Math.max(0, 1 - local / ACTION_SECONDS.sad);
       bodyRotX = 0.12;
       rX = -0.1;
       rZ = 0.02;

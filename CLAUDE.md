@@ -1006,9 +1006,12 @@ web/lib/candy-engine.ts · candy-scores.ts
 supabase/migrations/0037_candy_game_scores.sql
 ```
 
-הכניסה: חץ זהוב מתחת לשעון בדף הבית. הפירוט המלא — כולל איך מחליפים
-את סבא-הפרימיטיבים ב-`web/public/models/grandpa.glb` ושמות האנימציות —
-ב-[docs/candy-game.md](docs/candy-game.md).
+הכניסה: חץ זהוב מתחת לשעון בדף הבית. סבא הוא `web/public/models/grandpa.glb`
+(Rodin, meshopt + WebP, ארבעה קליפים: idle/throw/celebrate/sad); בלעדיו —
+סבא-הפרימיטיבים. הפירוט המלא — איך הקובץ נבנה, תזמון הזריקה (`GLB_THROW`)
+ומאיפה הסוכריה יוצאת — ב-[docs/candy-game.md](docs/candy-game.md).
+
+⚠️ **meshopt ולא Draco** — `useGLTF(..., false, true)`, בלי מפענח מ-CDN.
 
 ⚠️ **three.js רק מאחורי `next/dynamic` עם `ssr:false`** (ב-`candy-loader.tsx`,
 רכיב לקוח). ייבוא ישיר מכל מקום אחר מכניס כמה מאות KB לדף הבית.

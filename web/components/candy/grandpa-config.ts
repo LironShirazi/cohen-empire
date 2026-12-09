@@ -43,6 +43,38 @@ export const ACTION_SECONDS: Record<Exclude<GrandpaAction, "idle">, number> = {
   sad: 1.3,
 };
 
+/**
+ * תזמון קליף הזריקה של ה-.glb (שניות **בזמן הקליף**). הקליף של attempt P
+ * (Rodin, "Throw", 2.2 שניות) מתחיל בעמידה איטית, ולכן לא מנגנים אותו
+ * מההתחלה: הוא נכנס ב-`start` (הזרוע כבר מתחילה לעלות), מואץ כך שהיד
+ * מגיעה ל-`release` בדיוק `WINDUP` שניות אחרי `play("throw")`
+ * (lib/candy-engine.ts) — שם הסוכריה יוצאת — וב-`end` (היד חזרה למטה)
+ * חוזרים ל-idle בלי לחכות לסוף הקליף.
+ *
+ * מאיפה המספרים: FK על הקליף — ב-0.45 יד ימין מתחילה לעלות, ב-0.8 היא
+ * בשיא (מעל הראש ומתחילה לנוע קדימה), ב-1.6 היא חזרה לצד הגוף.
+ * קליף זריקה אחר = למדוד מחדש.
+ */
+export const GLB_THROW = { start: 0.45, release: 0.82, end: 1.6 } as const;
+
+/**
+ * העצם שממנה הסוכריה יוצאת בדגם ה-.glb — בסיס האצבע האמצעית של יד ימין
+ * (שלד בסגנון Mixamo). בדגם מ-attempt P יד ימין היא בצד **שמאל** של
+ * המסך (הוא מסתכל אל המצלמה), ולכן `RELEASE_POS` הקבוע — שמכוון ליד
+ * של הדמות המצוירת בצד ימין — לא מתאים לו. עצם שלא נמצאה = `RELEASE_POS`.
+ */
+export const GLB_RELEASE_BONES = ["RightHandMiddle1", "RightHand"];
+
+export type PlayOptions = {
+  /** להישאר בפעולה (בלולאה) עד הפעולה הבאה — למשל עצב בסוף המשחק */
+  hold?: boolean;
+};
+
 export type GrandpaHandle = {
-  play: (action: GrandpaAction) => void;
+  play: (action: GrandpaAction, options?: PlayOptions) => void;
+  /**
+   * רשות: נקודת השחרור בעולם, ברגע הזה. ה-.glb מחזיר את המיקום החי של
+   * היד הזורקת; הדמות המצוירת לא מגדירה — ואז `RELEASE_POS`.
+   */
+  releasePoint?: (out: { x: number; y: number; z: number }) => boolean;
 };

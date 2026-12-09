@@ -29,8 +29,12 @@ export const CATCH_Y = 0.55;
 export const CATCH_Z = 1.6;
 /** חצי רוחב פתח הסל + רדיוס סוכריה — סובלנות התפיסה */
 export const CATCH_HALF_WIDTH = 0.5;
-/** משך התנופה של סבא עד שהסוכריה עוזבת את היד */
-export const WINDUP = 0.22;
+/**
+ * משך התנופה של סבא עד שהסוכריה עוזבת את היד. גם הדמות המצוירת וגם
+ * קליף ה-.glb מתוזמנים לפי זה (`GLB_THROW` ב-grandpa-config.ts).
+ * 0.3 ולא קצר יותר: מתחת לזה קליף הזריקה האמיתי מואץ עד שהוא נראה כמו עווית.
+ */
+export const WINDUP = 0.3;
 
 export type Difficulty = {
   /** שניות בין זריקה לזריקה */
@@ -69,6 +73,8 @@ export type Throw = {
   arc: number;
   /** סיבוב בזמן המעוף — רק בשביל היופי */
   spin: number;
+  /** נקודת השחרור — נקבעת ברגע היציאה מהיד. חסר = `RELEASE_POS` */
+  from?: { x: number; y: number; z: number };
 };
 
 /** הגרלת זריקה. `rand` מוזרק כדי שיהיה אפשר לבדוק בלי אקראיות */
@@ -103,9 +109,10 @@ export function rollThrow(
  * אחרי 1 המסלול ממשיך — הפרבולה ממשיכה לרדת עד הדשא.
  */
 export function pathAt(th: Throw, u: number, out: { x: number; y: number; z: number }) {
-  out.x = RELEASE_POS.x + (th.targetX - RELEASE_POS.x) * u;
-  out.y = RELEASE_POS.y + (CATCH_Y - RELEASE_POS.y) * u + 4 * th.arc * u * (1 - u);
-  out.z = RELEASE_POS.z + (CATCH_Z - RELEASE_POS.z) * u;
+  const f = th.from ?? RELEASE_POS;
+  out.x = f.x + (th.targetX - f.x) * u;
+  out.y = f.y + (CATCH_Y - f.y) * u + 4 * th.arc * u * (1 - u);
+  out.z = f.z + (CATCH_Z - f.z) * u;
   return out;
 }
 

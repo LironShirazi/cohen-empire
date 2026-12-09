@@ -129,6 +129,7 @@ export function CandyScene({
   // משחק חדש
   useEffect(() => {
     game.current = freshGame();
+    grandpa.current?.play("idle");
     onHud({ score: 0, lives: START_LIVES, level: 1, caught: 0 });
   }, [runId, onHud]);
 
@@ -252,6 +253,9 @@ function tick(
     const p = g.pending[i];
     if (g.t < p.at) continue;
     g.pending.splice(i, 1);
+    // היד האמיתית של סבא (.glb), אם הוא יודע איפה היא; אחרת RELEASE_POS
+    const from = { x: 0, y: 0, z: 0 };
+    if (ctx.grandpa?.releasePoint?.(from)) p.th.from = from;
     const color =
       p.th.kind === "gold"
         ? GOLD
@@ -296,6 +300,8 @@ function tick(
   }
   if (g.lives <= 0 && !g.over) {
     g.over = true;
+    // סוף המשחק: סבא נשאר עצוב עד הסיבוב הבא
+    ctx.grandpa?.play("sad", { hold: true });
     g.items = [];
     g.pending = [];
     ctx.onOver({ score: g.score, caught: g.caught, durationMs: Math.round(g.t * 1000) });
