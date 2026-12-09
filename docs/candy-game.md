@@ -66,7 +66,7 @@ crossfade ולא קפיצה להתחלה.
 
 ### איך הקובץ נבנה (כדי לבנות מחדש)
 
-סקריפט gltf-transform (עותק ב-`rodin_outputs/attemptP_game/build-grandpa-glb.mjs`,
+סקריפט gltf-transform (עותק ב-`rodin_outputs/attemptP_game/build-grandpa-glb_v2.mjs`,
 מחוץ לריפו):
 
 1. בסיס = `attemptP_anim/idle/glb/base_basic_pbr.glb`; האנימציה מכל אחד
@@ -76,8 +76,12 @@ crossfade ולא קפיצה להתחלה.
    נמחקים. ב-`Hips` נשאר התנודד (הוא חוזר לנקודת ההתחלה בכל הקליפים,
    כלומר כבר In Place); סחף נטו היה מתוקן ליניארית — לא נמצא. הרגליים
    על הקרקע (y≈0) בכל הקליפים, פרט לקפיצה (עד ~0.33 יחידות דגם).
-3. ב-`idle` וב-`sad` הפריים האחרון = הראשון (התפר היה ממילא <0.05°).
-4. `resample` → WebP (צבע ו-normal ב-2048, metallic-roughness ב-1024) →
+3. ב-`sad` המקורי הראש מורכן כל כך שממצלמת המשחק רואים רק כיפה. מרככים רק את
+   ה-pitch (סיבוב סביב ציר X המקומי, ביחס לתנוחת המנוחה; פיצול swing-twist):
+   `Head`×0.25, `Neck`×0.25, `Spine2`×0.5. yaw/roll, `Spine`/`Spine1` והכתפיים
+   לא נגעו — הכתפיים נשארות שמוטות, והעיניים והחיוך נראים.
+4. ב-`idle` וב-`sad` הפריים האחרון = הראשון (התפר היה ממילא <0.05°).
+5. `resample` → WebP (צבע ו-normal ב-2048, metallic-roughness ב-1024) →
    **meshopt** (כולל quantization).
 
 ⚠️ **meshopt, לא Draco.** המפענח של meshopt מגיע בתוך three-stdlib (בבאנדל של
