@@ -190,7 +190,8 @@ export default function CandyGame({
       </Canvas>
 
       {/* ── HUD ── */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 px-3 pt-[max(12px,env(safe-area-inset-top))]">
+      {/* z-10: מעל השכבה הכהה של המסכים, כדי ש"יציאה" תישאר לחיצה גם בסוף משחק */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 px-3 pt-[max(12px,env(safe-area-inset-top))]">
         <Link
           href="/"
           className="pointer-events-auto inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-surface/85 px-3.5 text-sm font-bold text-ink shadow-card backdrop-blur-sm"
@@ -308,6 +309,13 @@ export default function CandyGame({
             <Icon name="reset" size={22} />
             עוד סיבוב
           </Button>
+          <Link
+            href="/"
+            className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full border-2 border-white/25 px-4 text-[17px] font-bold text-on-navy-muted active:bg-white/10"
+          >
+            <Icon name="back" size={20} />
+            חזרה למסך הבית
+          </Link>
           <CandyLeaderboard state={board} myId={userId} limit={10} />
         </Overlay>
       ) : null}
