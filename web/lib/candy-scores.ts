@@ -41,7 +41,10 @@ function isMissing(error: { code?: string; message?: string } | null) {
   );
 }
 
-export async function fetchCandyLeaderboard(limit = 10): Promise<LeaderboardState> {
+/** התקרה של `get_candy_leaderboard` ב-0037 — מעבר לה השרת חותך בעצמו. */
+export const CANDY_BOARD_MAX = 50;
+
+export async function fetchCandyLeaderboard(limit = CANDY_BOARD_MAX): Promise<LeaderboardState> {
   if (!isSupabaseConfigured) return { status: "soon" };
   try {
     const { data, error } = await createClient().rpc("get_candy_leaderboard", {
