@@ -51,14 +51,15 @@ supabase/migrations/0037_candy_game_scores.sql
 ## סבא האמיתי — `web/public/models/grandpa.glb`
 
 **מצב נוכחי:** סבא בסגנון Pixar מ-Rodin (ניסיון P), שלד בסגנון Mixamo
-(52 עצמות), **קובץ אחד** עם הרשת, ה-skin וארבעה קליפים. 1.69MB.
+(52 עצמות), **קובץ אחד** עם הרשת, ה-skin וחמישה קליפים. 1.76MB.
 
 | קליף | משך | מתי מתנגן | איך |
 |---|---|---|---|
 | `idle` ("Idle") | 8.33 ש' | כל הזמן, ובתחילת כל סיבוב | לולאה |
-| `throw` ("Throw") | 2.2 ש' (מנוגן 0.45–1.6) | בכל זריקה | חד-פעמי, מואץ ×1.23 — ראו `GLB_THROW` |
+| `throw` ("Throw", מרוכך) | 2.2 ש' (מנוגן 0.45–1.6) | בכל זריקה | חד-פעמי, מואץ ×1.17 — ראו `GLB_THROW` |
 | `celebrate` ("Joyful Jump") | 1.87 ש' | סוכריית זהב / כל 10 ברצף | חד-פעמי ← idle |
-| `sad` ("Sad Idle") | 2.8 ש' | פספוס, ברוקולי בסל — ובסוף המשחק **נשאר** (`hold`) עד הסיבוב הבא | חד-פעמי ← idle / לולאה |
+| `sad` ("Sad Idle") | 2.8 ש' | פספוס, ברוקולי בסל — ובסוף משחק לא טוב **נשאר** (`hold`) עד הסיבוב הבא | חד-פעמי ← idle / לולאה |
+| `happy` ("Happy Idle") | 2.93 ש' | סוף משחק טוב: ניקוד ≥ 30 (`HAPPY_SCORE`), או שיא אישי חדש ≥ 5 (`HAPPY_MIN_BEST`) במכשיר — `endingMood()` ב-`lib/candy-engine.ts`, השיא ב-localStorage (`ce-candy-best`, `recordLocalBest()`) | לולאה (`hold`) עד הסיבוב הבא |
 
 המעברים הם crossfade (0.2 ש', זריקה 0.12). זריקה לא קוטעת שמחה או עצב.
 זריקה שמגיעה באמצע זריקה עוברת לעותק שני של הקליף (`__throw_b`) —
@@ -66,12 +67,12 @@ crossfade ולא קפיצה להתחלה.
 
 ### איך הקובץ נבנה (כדי לבנות מחדש)
 
-סקריפט gltf-transform (עותק ב-`rodin_outputs/attemptP_game/build-grandpa-glb_v2.mjs`,
+סקריפט gltf-transform (עותק ב-`rodin_outputs/attemptP_game/build-grandpa-glb_v3.mjs`,
 מחוץ לריפו):
 
 1. בסיס = `attemptP_anim/idle/glb/base_basic_pbr.glb`; האנימציה מכל אחד
-   מארבעת הקבצים מועתקת לפי **שם העצם** (אותו שלד בכולם) ומקבלת שם
-   `idle`/`throw`/`celebrate`/`sad`.
+   מחמשת הקבצים מועתקת לפי **שם העצם** (אותו שלד בכולם) ומקבלת שם
+   `idle`/`throw`/`celebrate`/`sad`/`happy` (`happy` ← `attemptP_anim/happy_idle`).
 2. ערוצי translation של עצמות שאינן `Hips` קבועים ושווים לתנוחת המנוחה —
    נמחקים. ב-`Hips` נשאר התנודד (הוא חוזר לנקודת ההתחלה בכל הקליפים,
    כלומר כבר In Place); סחף נטו היה מתוקן ליניארית — לא נמצא. הרגליים
@@ -80,8 +81,16 @@ crossfade ולא קפיצה להתחלה.
    ה-pitch (סיבוב סביב ציר X המקומי, ביחס לתנוחת המנוחה; פיצול swing-twist):
    `Head`×0.25, `Neck`×0.25, `Spine2`×0.5. yaw/roll, `Spine`/`Spine1` והכתפיים
    לא נגעו — הכתפיים נשארות שמוטות, והעיניים והחיוך נראים.
-4. ב-`idle` וב-`sad` הפריים האחרון = הראשון (התפר היה ממילא <0.05°).
-5. `resample` → WebP (צבע ו-normal ב-2048, metallic-roughness ב-1024) →
+4. `throw` — נבחר "Throw" ולא "Throwing" (5.6 ש', צעד של ~0.37 יחידות קדימה
+   שלא חוזר, התכופפות עמוקה; השוואה ב-`attemptP_game/throw_compare_v3.png`).
+   מרוככים: pitch של `Spine`/`Spine1`/`Spine2`×0.5, `Neck`×0.5, `Head`×0.7, וסיבובי
+   `RightShoulder`/`RightArm`/`RightForeArm` נמשכים לכיוון הפריים הראשון (עמידה) —
+   תנופה ×0.75: היד כבר לא עוברת מול הפנים, והתזמון לא זז. ה-yaw **לא** מרוכך
+   בכוונה: הקליף מסובב את הראש נגד סיבוב האגן, כך שהפנים ממילא אל המצלמה
+   (עד ~12°); ריכוך yaw של הראש לבד הרחיק אותן ל-25°. אחרי הריכוך היד מגיעה
+   לשיא ב-0.76 ונעה קדימה ב-0.8 ← `GLB_THROW.release` = 0.8 (היה 0.82).
+5. ב-`idle`, ב-`sad` וב-`happy` הפריים האחרון = הראשון (התפר היה ממילא <0.05°).
+6. `resample` → WebP (צבע ו-normal ב-2048, metallic-roughness ב-1024) →
    **meshopt** (כולל quantization).
 
 ⚠️ **meshopt, לא Draco.** המפענח של meshopt מגיע בתוך three-stdlib (בבאנדל של
@@ -101,6 +110,7 @@ crossfade ולא קפיצה להתחלה.
    | `throw` | throw, toss, pitch, attack |
    | `celebrate` | celebrate, cheer, victory, dance, happy, clap, jump |
    | `sad` | sad, miss, defeat, disappoint, cry, fail |
+   | `happy` | happy, joy, glad, proud (בלי — celebrate בלולאה) |
 
    קליף חסר = הפעולה לא מתנגנת; בלי `idle` מתנגן הקליף הראשון בלולאה.
    רשות: אנימציות בקובץ נפרד `grandpa-animations.glb` (אותו שלד).

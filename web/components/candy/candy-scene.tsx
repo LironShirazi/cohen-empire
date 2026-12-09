@@ -10,6 +10,7 @@ import {
   GRANDPA_POS,
   GRANDPA_SCALE,
   POINTS,
+  endingMood,
   START_LIVES,
   WINDUP,
   difficultyAt,
@@ -18,6 +19,7 @@ import {
   rollThrow,
   type Throw,
 } from "@/lib/candy-engine";
+import { recordLocalBest } from "@/lib/candy-scores";
 import { Grandpa } from "./grandpa";
 import type { GrandpaHandle } from "./grandpa-config";
 
@@ -300,8 +302,8 @@ function tick(
   }
   if (g.lives <= 0 && !g.over) {
     g.over = true;
-    // סוף המשחק: סבא נשאר עצוב עד הסיבוב הבא
-    ctx.grandpa?.play("sad", { hold: true });
+    // סוף המשחק: סבא נשאר שמח (תוצאה טובה / שיא אישי) או עצוב עד הסיבוב הבא
+    ctx.grandpa?.play(endingMood(g.score, recordLocalBest(g.score)), { hold: true });
     g.items = [];
     g.pending = [];
     ctx.onOver({ score: g.score, caught: g.caught, durationMs: Math.round(g.t * 1000) });

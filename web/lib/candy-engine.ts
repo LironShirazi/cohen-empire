@@ -36,6 +36,21 @@ export const CATCH_HALF_WIDTH = 0.5;
  */
 export const WINDUP = 0.3;
 
+/**
+ * סוף המשחק: סבא שמח (`happy`, לולאה) או עצוב (`sad`, לולאה) עד הסיבוב הבא.
+ * שמח אם הניקוד לפחות `HAPPY_SCORE` (~40 שניות של משחק טוב, שלב 3), או
+ * שזה שיא אישי חדש **במכשיר הזה** (localStorage, `recordLocalBest` ב-candy-scores.ts)
+ * של לפחות `HAPPY_MIN_BEST` — כדי ש-1 או 2 נקודות במשחק הראשון לא ייחשבו הישג.
+ */
+export const HAPPY_SCORE = 30;
+export const HAPPY_MIN_BEST = 5;
+
+/** `prevBest` = השיא המקומי **לפני** המשחק הזה (0 אם אין) */
+export function endingMood(score: number, prevBest: number): "happy" | "sad" {
+  if (score >= HAPPY_SCORE) return "happy";
+  return score >= HAPPY_MIN_BEST && score > prevBest ? "happy" : "sad";
+}
+
 export type Difficulty = {
   /** שניות בין זריקה לזריקה */
   interval: number;

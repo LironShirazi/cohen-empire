@@ -1007,7 +1007,7 @@ supabase/migrations/0037_candy_game_scores.sql
 ```
 
 הכניסה: חץ זהוב מתחת לשעון בדף הבית. סבא הוא `web/public/models/grandpa.glb`
-(Rodin, meshopt + WebP, ארבעה קליפים: idle/throw/celebrate/sad); בלעדיו —
+(Rodin, meshopt + WebP, חמישה קליפים: idle/throw/celebrate/sad/happy); בלעדיו —
 סבא-הפרימיטיבים. הפירוט המלא — איך הקובץ נבנה, תזמון הזריקה (`GLB_THROW`)
 ומאיפה הסוכריה יוצאת — ב-[docs/candy-game.md](docs/candy-game.md).
 

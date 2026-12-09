@@ -22,18 +22,22 @@ export const GRANDPA_HEIGHT = 1.8;
  */
 export const GRANDPA_ROTATION_Y = 0;
 
-export type GrandpaAction = "idle" | "throw" | "celebrate" | "sad";
+export type GrandpaAction = "idle" | "throw" | "celebrate" | "sad" | "happy";
 
 /**
  * שמות הקליפים שמחפשים בקובץ, לפי סדר עדיפות. ההתאמה לא תלויה
  * באותיות גדולות/קטנות ומספיק שהשם **מכיל** את המילה — "Armature|Throw_01"
- * יתאים ל-`throw`. מומלץ פשוט לקרוא לקליפים idle / throw / celebrate / sad.
+ * יתאים ל-`throw`. מומלץ פשוט לקרוא לקליפים idle / throw / celebrate / sad / happy.
+ * ⚠️ "happy" מופיע גם אצל celebrate: קליף בשם celebrate נמצא קודם, ולכן
+ * בקובץ שיש בו את שניהם כל אחד מקבל את שלו. בלי קליף happy — שמחת הסיום
+ * היא celebrate בלולאה (gltf-grandpa.tsx).
  */
 export const CLIP_ALIASES: Record<GrandpaAction, string[]> = {
   idle: ["idle", "stand", "breath"],
   throw: ["throw", "toss", "pitch", "attack"],
   celebrate: ["celebrate", "cheer", "victory", "dance", "happy", "clap", "jump"],
   sad: ["sad", "miss", "defeat", "disappoint", "cry", "fail"],
+  happy: ["happy", "joy", "glad", "proud"],
 };
 
 /** משך (שניות) של פעולה חד-פעמית לפני חזרה ל-idle, בדמות המצוירת */
@@ -41,21 +45,23 @@ export const ACTION_SECONDS: Record<Exclude<GrandpaAction, "idle">, number> = {
   throw: 0.6,
   celebrate: 1.3,
   sad: 1.3,
+  happy: 1.6,
 };
 
 /**
  * תזמון קליף הזריקה של ה-.glb (שניות **בזמן הקליף**). הקליף של attempt P
- * (Rodin, "Throw", 2.2 שניות) מתחיל בעמידה איטית, ולכן לא מנגנים אותו
+ * (Rodin, "Throw", 2.2 שניות, מרוכך: גו/ראש פחות מתכופפים, תנופת היד ×0.75 —
+ * build-grandpa-glb_v3.mjs) מתחיל בעמידה איטית, ולכן לא מנגנים אותו
  * מההתחלה: הוא נכנס ב-`start` (הזרוע כבר מתחילה לעלות), מואץ כך שהיד
  * מגיעה ל-`release` בדיוק `WINDUP` שניות אחרי `play("throw")`
  * (lib/candy-engine.ts) — שם הסוכריה יוצאת — וב-`end` (היד חזרה למטה)
  * חוזרים ל-idle בלי לחכות לסוף הקליף.
  *
- * מאיפה המספרים: FK על הקליף — ב-0.45 יד ימין מתחילה לעלות, ב-0.8 היא
- * בשיא (מעל הראש ומתחילה לנוע קדימה), ב-1.6 היא חזרה לצד הגוף.
- * קליף זריקה אחר = למדוד מחדש.
+ * מאיפה המספרים: FK על הקליף המרוכך — ב-0.45 יד ימין מתחילה לעלות, ב-0.76
+ * היא בשיא, ב-0.8 היא כבר לפני הגוף ונעה קדימה, ב-1.6 היא חזרה לצד הגוף.
+ * קליף זריקה אחר (או ריכוך אחר) = למדוד מחדש.
  */
-export const GLB_THROW = { start: 0.45, release: 0.82, end: 1.6 } as const;
+export const GLB_THROW = { start: 0.45, release: 0.8, end: 1.6 } as const;
 
 /**
  * העצם שממנה הסוכריה יוצאת בדגם ה-.glb — בסיס האצבע האמצעית של יד ימין

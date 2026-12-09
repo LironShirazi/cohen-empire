@@ -96,7 +96,7 @@ export function GltfGrandpa({
     idle.reset().setLoop(THREE.LoopRepeat, Infinity).play();
     current.current = idle;
 
-    // celebrate / sad שנגמרו — חזרה ל-idle (הזריקה חוזרת ב-useFrame)
+    // celebrate / sad / happy שנגמרו — חזרה ל-idle (הזריקה חוזרת ב-useFrame)
     const onFinished = (e: { action: THREE.AnimationAction }) => {
       if (e.action !== current.current || e.action === idle || holding.current) return;
       idle.reset();
@@ -148,7 +148,8 @@ export function GltfGrandpa({
         return;
       }
 
-      const next = map[name];
+      // בלי קליף happy — שמחה בלולאה
+      const next = map[name] ?? (name === "happy" ? map.celebrate : undefined);
       if (!next) return;
       if (next === cur) {
         // אותה פעולה — רק עדכון "להישאר בה"

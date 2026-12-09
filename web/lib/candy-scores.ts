@@ -105,3 +105,19 @@ export function takePendingScore(): PendingScore | null {
     return null;
   }
 }
+
+// ── שיא אישי מקומי (רק להחלטה אם סבא שמח בסוף המשחק) ────────────────
+// לא לוח השיאים ולא חשבון: localStorage של המכשיר, גם לאורחים.
+
+const LOCAL_BEST_KEY = "ce-candy-best";
+
+/** שומר את `score` אם הוא שיא, ומחזיר את השיא **הקודם** (0 אם אין / אחסון חסום) */
+export function recordLocalBest(score: number): number {
+  try {
+    const prev = Math.max(0, Number(localStorage.getItem(LOCAL_BEST_KEY)) || 0);
+    if (score > prev) localStorage.setItem(LOCAL_BEST_KEY, String(score));
+    return prev;
+  } catch {
+    return 0;
+  }
+}

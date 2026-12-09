@@ -119,6 +119,17 @@ export function PlaceholderGrandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
       lX = 0;
       headRotX = -0.15;
       headRotY = 0;
+    } else if (name === "happy") {
+      // שמחה רגועה (סוף משחק טוב): נדנוד, ראש מוטה, ידיים קצת פתוחות
+      const sway = Math.sin(local * 4);
+      bodyRotY = sway * 0.12;
+      rootY = Math.abs(Math.sin(local * 4)) * 0.04;
+      headRotX = -0.12;
+      headRotY = sway * 0.15;
+      rZ = 0.7 + sway * 0.1;
+      lZ = -0.7 + sway * 0.1;
+      rX = 0;
+      lX = 0;
     } else if (name === "sad") {
       headRotX = 0.38;
       headRotY = Math.sin(local * 9) * 0.25 * Math.max(0, 1 - local / ACTION_SECONDS.sad);
