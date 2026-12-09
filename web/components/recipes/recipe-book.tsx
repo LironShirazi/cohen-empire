@@ -8,13 +8,12 @@ import type { RecipeListItem } from "@/lib/recipes-data";
 import {
   matchesRecipe,
   searchPatterns,
-  servingsLabel,
   splitMatch,
 } from "@/lib/recipes";
 
 /**
  * הספר (7a) — רשימה ולא רשת: שורה גדולה לכל מתכון עם תמונה, שם, של
- * מי וכמה מנות. החיפוש מסנן תוך כדי הקלדה ומדגיש את ההתאמה; הכפתורים
+ * מי. החיפוש מסנן תוך כדי הקלדה ומדגיש את ההתאמה; הכפתורים
  * "מתכונים של" מוצאים בלי להקליד בכלל.
  */
 export function RecipeBook({ recipes }: { recipes: RecipeListItem[] }) {
@@ -155,7 +154,7 @@ export function RecipeBook({ recipes }: { recipes: RecipeListItem[] }) {
                   <span className={`block text-[16px] ${rb.muted}`}>
                     של {ca}
                     {cm ? <mark className="rounded-[3px] bg-rb-mark text-inherit">{cm}</mark> : null}
-                    {cb} · {servingsLabel(recipe.servings)}
+                    {cb}
                   </span>
                 </span>
                 <Icon name="forward" size={24} className="text-rb-faint" />

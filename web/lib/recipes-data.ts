@@ -11,7 +11,7 @@ import type { Recipe, RecipeQuestion } from "@/lib/supabase/types";
 /** שורה ברשימה — בלי רכיבים ושלבים, שלא צריך עד שנכנסים למתכון */
 export type RecipeListItem = Pick<
   Recipe,
-  "id" | "name" | "owner_name" | "servings" | "thumb_url" | "photo_url"
+  "id" | "name" | "owner_name" | "thumb_url" | "photo_url"
 >;
 
 /**
@@ -23,7 +23,7 @@ export async function getRecipes(): Promise<RecipeListItem[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("recipes")
-    .select("id, name, owner_name, servings, thumb_url, photo_url")
+    .select("id, name, owner_name, thumb_url, photo_url")
     .order("created_at", { ascending: false });
   return (data ?? []) as RecipeListItem[];
 }

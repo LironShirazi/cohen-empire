@@ -24,7 +24,6 @@ type PhotoDraft = { key: string; file: File | null; url: string | null };
 type Saved = {
   name: string;
   owner: string;
-  servings: number;
   ingredients: string[];
   steps: string[];
 };
@@ -46,7 +45,7 @@ const noop = () => () => {};
 
 /**
  * הוספת מתכון (7c–7d) — ארבעה שלבים קצרים, שאלה אחת בכל פעם:
- * שם/של מי/מנות → רכיבים → אופן ההכנה → תמונות (הראשונה היא הראשית).
+ * שם/של מי → רכיבים → אופן ההכנה → תמונות (הראשונה היא הראשית).
  *
  * ⚠️ **הטיוטה נשמרת בטלפון, אבל רק הטקסט.** אפשר לצאת באמצע ולחזור
  * (localStorage), אבל תמונות לא נכנסות לשם — `File` לא עובר
@@ -88,7 +87,6 @@ function Wizard({
       ? {
           name: recipe.name,
           owner: recipe.owner_name,
-          servings: recipe.servings,
           ingredients: recipe.ingredients,
           steps: recipe.steps.map((st) => st.text),
         }
@@ -97,9 +95,6 @@ function Wizard({
   const [stage, setStage] = useState(1);
   const [name, setName] = useState(draft?.name ?? "");
   const [owner, setOwner] = useState(draft?.owner ?? "");
-  const [servings, setServings] = useState(
-    typeof draft?.servings === "number" ? draft.servings : 4
-  );
   const [ingredients, setIngredients] = useState<string[]>(
     Array.isArray(draft?.ingredients) ? draft.ingredients : []
   );
@@ -133,7 +128,6 @@ function Wizard({
       const saved: Saved = {
         name,
         owner,
-        servings,
         ingredients,
         steps: steps.map((s) => s.text),
       };
@@ -141,7 +135,7 @@ function Wizard({
     } catch {
       // בלי אחסון — פשוט אין טיוטה
     }
-  }, [editing, name, owner, servings, ingredients, steps]);
+  }, [editing, name, owner, ingredients, steps]);
 
   const filledSteps = steps.filter((s) => s.text.trim());
 
@@ -225,7 +219,6 @@ function Wizard({
       const fields = {
         name: name.trim(),
         owner_name: owner.trim(),
-        servings,
         ingredients: allIngredients,
         steps: stepRows,
         photo_url: photoUrl,
@@ -357,21 +350,6 @@ function Wizard({
               {suggestions.map((s) => (
                 <OwnerChip key={s} label={s} value={s} current={owner} onPick={setOwner} />
               ))}
-            </div>
-
-            <div id="rn-serv-l" className={`${rb.label} mt-6.5`}>
-              לכמה מנות בערך?
-            </div>
-            <div role="group" aria-labelledby="rn-serv-l" className="flex items-center gap-4">
-              <CountButton label="פחות מנות" onClick={() => setServings((n) => Math.max(1, n - 1))}>
-                <Icon name="minus" size={30} />
-              </CountButton>
-              <div aria-live="polite" className="min-w-20 text-center text-[36px] font-extrabold">
-                {servings}
-              </div>
-              <CountButton label="יותר מנות" onClick={() => setServings((n) => Math.min(99, n + 1))}>
-                <Icon name="plus" size={30} />
-              </CountButton>
             </div>
           </>
         ) : null}
@@ -571,27 +549,6 @@ function OwnerChip({
       className={`${rb.chip} ${on ? rb.chipOn : rb.chipOff}`}
     >
       {label}
-    </button>
-  );
-}
-
-function CountButton({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className="flex size-16 cursor-pointer items-center justify-center rounded-2xl border-2 border-rb-green bg-white text-rb-green active:bg-rb-green-soft"
-    >
-      {children}
     </button>
   );
 }
