@@ -174,7 +174,7 @@ web/components/candy/candy-loader.tsx     next/dynamic + ssr:false — הגבו�
 web/components/candy/candy-game.tsx       קנבס, HUD, מסכי פתיחה/הפסקה/סיום, שמירה
 web/components/candy/candy-scene.tsx      הסצנה ולולאת המשחק (useFrame + ref)
 web/components/candy/candy-leaderboard.tsx לוח השיאים
-web/components/candy/grandpa.tsx          סבא המתחלף: .glb אם יש, אחרת פרימיטיבים
+web/components/candy/grandpa.tsx          סבא: .glb, ופרימיטיבים רק אם הטעינה נכשלה
 web/components/candy/grandpa-config.ts    נתיבים, שמות אנימציות, גובה, סיבוב
 web/components/candy/gltf-grandpa.tsx     טעינת ה-.glb ונגינת הקליפים
 web/components/candy/placeholder-grandpa.tsx סבא מפרימיטיבים (כובע טמבל!)
@@ -289,9 +289,17 @@ crossfade ולא קפיצה להתחלה.
 ⚠️ **frustum culling כבוי על ה-SkinnedMesh** — הגבול שלו מחושב פעם אחת
 בתנוחת מנוחה, והקפיצה יוצאת ממנו.
 
-איך זה עובד: `Grandpa` שולח `HEAD` לשני הקבצים. קיים → `GltfGrandpa` (drei
-`useGLTF` + `useAnimations`) בתוך Suspense ו-ErrorBoundary; חסר או נכשל → סבא
-המצויר. ⚠️ קובץ חסר מחזיר את עמוד ה-404 כ-HTML, ולכן נבדק גם ה-content-type.
+איך זה עובד: `GltfGrandpa` (drei `useGLTF` + `useAnimations`) בתוך Suspense
+ו-ErrorBoundary. רק קובץ האנימציות הנפרד נבדק ב-`HEAD` — ⚠️ קובץ חסר מחזיר
+את עמוד ה-404 כ-HTML, ולכן נבדק גם ה-content-type.
+
+⚠️ **בזמן הטעינה סבא לא מצויר בכלל** (`Suspense fallback={null}`), וכפתור
+"מתחילים" נעול על «טוען את סבא…» עד ש-`onStatus` מודיע שהוא על המסך. קודם
+הוצג סבא-הפרימיטיבים בזמן ההורדה והוחלף אחרי כמה שניות — נראה כמו באג.
+**הדמות המצוירת היא גיבוי לשגיאה בלבד** (קובץ חסר, Draco, רשת), ואז המשחק
+נפתח איתה. ההורדה מתחילה מוקדם פעמיים: `preload(..., {as: "fetch",
+crossOrigin})` ב-`app/candy/page.tsx` (ב-`<head>`, במקביל ל-three.js), ו-
+`useGLTF.preload` כשהמודול נטען — אותה בקשה, הדפדפן לא מוריד פעמיים.
 שני הרכיבים חושפים את אותו `play(action)`, כך שהמשחק לא יודע מי עומד שם.
 
 ⚠️ **רישיון:** לבדוק את תנאי השימוש של הכלי (Rodin/Tripo/Meshy) לפני שמעלים.

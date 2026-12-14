@@ -33,7 +33,7 @@ import {
 } from "@/lib/candy-config";
 import { pickFairTarget, targetCandidates, type Landing } from "@/lib/candy-fairness";
 import { recordLocalBest } from "@/lib/candy-scores";
-import { Grandpa } from "./grandpa";
+import { Grandpa, type GrandpaStatus } from "./grandpa";
 import type { GrandpaHandle } from "./grandpa-config";
 import { WorldBackdrop } from "./worlds";
 
@@ -143,6 +143,7 @@ export function CandyScene({
   totalBefore,
   onHud,
   onOver,
+  onGrandpa,
 }: {
   runId: number;
   phase: Phase;
@@ -154,6 +155,8 @@ export function CandyScene({
   totalBefore: RefObject<number>;
   onHud: (hud: Hud) => void;
   onOver: (result: GameResult) => void;
+  /** סבא מוכן (או נפל לגיבוי) — עד אז המשחק לא מתחיל */
+  onGrandpa: (status: GrandpaStatus) => void;
 }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -285,7 +288,7 @@ export function CandyScene({
 
       <group position={[GRANDPA_POS.x, GRANDPA_POS.y, GRANDPA_POS.z]} scale={GRANDPA_SCALE}>
         <BlobShadow radius={0.55} />
-        <Grandpa ref={grandpa} hat={hat} />
+        <Grandpa ref={grandpa} hat={hat} onStatus={onGrandpa} />
       </group>
 
       <group ref={basket} position={[0, CATCH_Y - 0.2, CATCH_Z]}>

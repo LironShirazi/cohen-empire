@@ -9,6 +9,7 @@ import {
   GLB_RELEASE_BONES,
   GLB_THROW,
   GRANDPA_HEIGHT,
+  GRANDPA_MODEL_URL,
   GRANDPA_ROTATION_Y,
   type GrandpaAction,
   type GrandpaHandle,
@@ -20,6 +21,14 @@ import { HatModel } from "./hats";
 /** משך המעבר בין קליפים (crossfade) */
 const FADE = 0.2;
 const FADE_THROW = 0.12;
+
+/**
+ * ההורדה מתחילה ברגע שהמודול נטען — לפני שה-Canvas עלה ולפני בדיקת
+ * קובץ האנימציות. אותו מפתח מטמון כמו `useGLTF(url, false, true)` למטה
+ * (מערך באורך 1 ומחרוזת זהים ב-useLoader), ואותו מפענח meshopt.
+ * הדפדפן עצמו כבר התחיל עוד קודם, מה-`preload` ב-app/candy/page.tsx.
+ */
+if (typeof window !== "undefined") useGLTF.preload(GRANDPA_MODEL_URL, false, true);
 
 /**
  * סבא האמיתי מ-.glb (Rodin / Tripo / Meshy). נטען רק כשהקובץ קיים —
@@ -38,14 +47,26 @@ export function GltfGrandpa({
   animationsUrl,
   hat = "kippah",
   ref,
+  onReady,
 }: {
   modelUrl: string;
   animationsUrl?: string;
   hat?: HatId;
   ref?: Ref<GrandpaHandle>;
+  /** נקרא אחרי שהדגם נטען והורכב — רק אז "מתחילים" נפתח */
+  onReady?: () => void;
 }) {
   const files = useGLTF(animationsUrl ? [modelUrl, animationsUrl] : [modelUrl], false, true);
   const model = files[0];
+
+  // ⚠️ ref ולא תלות: הקורא מעביר פונקציה חדשה בכל רינדור
+  const readyRef = useRef(onReady);
+  useEffect(() => {
+    readyRef.current = onReady;
+  });
+  useEffect(() => {
+    readyRef.current?.();
+  }, []);
 
   // הקליפים + עותק שני של הזריקה: זריקה שמגיעה לפני שהקודמת נגמרה
   // עוברת לעותק השני ב-crossfade, במקום לקפוץ להתחלה
@@ -365,3 +386,4 @@ function findClip(names: string[], action: GrandpaAction) {
     .map((alias) => names.find((n) => n.toLowerCase().includes(alias)))
     .find(Boolean);
 }
+

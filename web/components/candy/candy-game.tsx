@@ -61,6 +61,13 @@ export default function CandyGame({
   userId: string | null;
 }) {
   const [phase, setPhase] = useState<Phase>("ready");
+  /**
+   * סבא עוד יורד (1.7MB). עד שהוא על המסך אי אפשר להתחיל — אחרת הוא
+   * מופיע באמצע משחק. ⚠️ גם כשהטעינה נכשלה זה `true`: אז עומד שם
+   * סבא-הפרימיטיבים, והמשחק עובד איתו (grandpa.tsx).
+   */
+  const [grandpaReady, setGrandpaReady] = useState(false);
+  const onGrandpa = useCallback(() => setGrandpaReady(true), []);
   const [runId, setRunId] = useState(0);
   const [hud, setHud] = useState<Hud>(HUD0);
   const hudRef = useRef<Hud>(HUD0);
@@ -196,6 +203,7 @@ export default function CandyGame({
   );
 
   const start = useCallback(() => {
+    if (!grandpaReady) return;
     input.current.pointerX = null;
     totalBefore.current = total;
     hudRef.current = HUD0;
@@ -208,7 +216,7 @@ export default function CandyGame({
     setSave("idle");
     setRunId((n) => n + 1);
     setPhase("playing");
-  }, [total]);
+  }, [total, grandpaReady]);
 
   const togglePause = useCallback(() => {
     setPhase((p) => (p === "playing" ? "paused" : p === "paused" ? "playing" : p));
@@ -288,6 +296,7 @@ export default function CandyGame({
           totalBefore={totalBefore}
           onHud={onHud}
           onOver={onOver}
+          onGrandpa={onGrandpa}
         />
       </Canvas>
 
@@ -397,9 +406,28 @@ export default function CandyGame({
           <p className="mt-1.5 text-xs text-on-navy-muted opacity-80">
             סוכריה שנופלת לדשא — לב פחות · גוררים באצבע · במחשב: חצים או A / D
           </p>
-          <Button variant="accent" size="lg" className="mt-3 w-full" onClick={start}>
-            <Icon name="play" size={22} />
-            יאללה, מתחילים!
+          <Button
+            variant="accent"
+            size="lg"
+            className="mt-3 w-full"
+            onClick={start}
+            disabled={!grandpaReady}
+            aria-busy={!grandpaReady}
+          >
+            {grandpaReady ? (
+              <>
+                <Icon name="play" size={22} />
+                יאללה, מתחילים!
+              </>
+            ) : (
+              <>
+                <span
+                  aria-hidden
+                  className="size-5 animate-spin rounded-full border-[2.5px] border-current border-t-transparent"
+                />
+                טוען את סבא…
+              </>
+            )}
           </Button>
           <HatPicker total={total} selected={hat} onSelect={pickHat} />
           <CandyLeaderboard state={board} myId={userId} />
