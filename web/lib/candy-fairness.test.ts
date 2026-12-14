@@ -223,6 +223,9 @@ describe("עולמות וכובעים", () => {
     assert.deepEqual(hatsUnlockedBetween(90, 120).map((h) => h.id), ["party"]);
     assert.deepEqual(hatsUnlockedBetween(100, 120), []);
     assert.deepEqual(hatsUnlockedBetween(250, 700).map((h) => h.id), ["chef", "straw"]);
+    // הכובע של סבא — בין המגבעת לכתר
+    assert.deepEqual(hatsUnlockedBetween(1400, 1600).map((h) => h.id), ["papakha"]);
+    assert.deepEqual(hatsUnlockedBetween(900, 2100).map((h) => h.id), ["fedora", "papakha", "crown"]);
   });
 
   it("חלון התפיסה של המתכנן צר מהסל האמיתי", () => {

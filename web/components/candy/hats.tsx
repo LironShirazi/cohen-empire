@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import type { HatId } from "@/lib/candy-config";
+import { PapakhaHat } from "./papakha";
 
 /**
  * הכובעים של סבא — פרימיטיבים בלבד, בלי קבצים להוריד.
@@ -95,6 +96,8 @@ export function HatModel({ id }: { id: HatId }) {
           </mesh>
         </group>
       );
+    case "papakha":
+      return <PapakhaHat />;
     case "crown":
       return (
         <group position={[0, -0.3, 0]}>

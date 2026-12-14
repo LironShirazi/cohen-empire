@@ -138,7 +138,7 @@ export function worldAt(caught: number) {
 
 // ── כובעים ────────────────────────────────────────────────────────
 
-export type HatId = "kippah" | "party" | "chef" | "straw" | "fedora" | "crown";
+export type HatId = "kippah" | "party" | "chef" | "straw" | "fedora" | "papakha" | "crown";
 
 /**
  * נפתחים לפי **סך הנקודות** בכל המשחקים של השחקן (לוח השיאים למחובר,
@@ -150,6 +150,8 @@ export const HATS: { id: HatId; name: string; at: number }[] = [
   { id: "chef", name: "כובע שף", at: 300 },
   { id: "straw", name: "כובע קש", at: 600 },
   { id: "fedora", name: "מגבעת", at: 1000 },
+  // הפפאחה של סבא האמיתי — מהתמונה המשפחתית
+  { id: "papakha", name: "הכובע של סבא", at: 1500 },
   { id: "crown", name: "כתר", at: 2000 },
 ];
 
