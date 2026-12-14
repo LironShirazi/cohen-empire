@@ -10,12 +10,42 @@
  * עדיין מתחתיה — אחרת תוצאה אמיתית תידחה בשמירה.
  */
 
-export type CandyKind = "candy" | "gold" | "bad";
+import {
+  CATCH_HALF_WIDTH,
+  LIVES,
+  RARE,
+  difficultyForLevel,
+  levelAt,
+  type Difficulty,
+} from "./candy-config";
+import type { LandingRole } from "./candy-fairness";
 
-export const POINTS: Record<CandyKind, number> = { candy: 1, gold: 3, bad: 0 };
-export const START_LIVES = 3;
-/** רמת קושי חדשה כל כך הרבה שניות — מוצג במסך כ"שלב" */
-export const LEVEL_SECONDS = 15;
+export { CATCH_HALF_WIDTH, type Difficulty };
+
+/**
+ * candy/gold — חייבים לתפוס (נפילה לדשא = לב פחות).
+ * bad (ברוקולי) / bomb — לא תופסים (תפיסה = לב פחות).
+ * heart (+לב) / slow (שעון האטה) — בונוס נדיר; לא חובה לתפוס.
+ */
+export type CandyKind = "candy" | "gold" | "bad" | "bomb" | "heart" | "slow";
+
+export const POINTS: Record<CandyKind, number> = {
+  candy: 1,
+  gold: 3,
+  bad: 0,
+  bomb: 0,
+  heart: 0,
+  slow: 0,
+};
+export const START_LIVES = LIVES.start;
+export const MAX_LIVES = LIVES.max;
+
+/** מה הסל צריך לעשות עם הפריט — בשביל מתכנן ההוגנות (candy-fairness.ts) */
+export function roleOf(kind: CandyKind): LandingRole | null {
+  if (kind === "candy" || kind === "gold") return "catch";
+  if (kind === "bad" || kind === "bomb") return "avoid";
+  return null;
+}
 
 // ── גאומטריה של העולם (יחידות three ≈ מטרים) ─────────────────────
 /** איפה סבא עומד */
@@ -27,8 +57,6 @@ export const RELEASE_POS = { x: 0.6, y: 2.45, z: -3.8 } as const;
 /** מישור התפיסה: הסל זז לאורך x בגובה ובעומק האלה */
 export const CATCH_Y = 0.55;
 export const CATCH_Z = 1.6;
-/** חצי רוחב פתח הסל + רדיוס סוכריה — סובלנות התפיסה */
-export const CATCH_HALF_WIDTH = 0.5;
 /**
  * משך התנופה של סבא עד שהסוכריה עוזבת את היד. גם הדמות המצוירת וגם
  * קליף ה-.glb מתוזמנים לפי זה (`GLB_THROW` ב-grandpa-config.ts).
@@ -51,32 +79,12 @@ export function endingMood(score: number, prevBest: number): "happy" | "sad" {
   return score >= HAPPY_MIN_BEST && score > prevBest ? "happy" : "sad";
 }
 
-export type Difficulty = {
-  /** שניות בין זריקה לזריקה */
-  interval: number;
-  /** שניות מעוף מהיד ועד מישור התפיסה */
-  flight: number;
-  /** סיכוי שהזריקה היא ברוקולי (לא לתפוס!) */
-  badChance: number;
-  goldChance: number;
-  /** סיכוי לזריקה כפולה */
-  doubleChance: number;
-  level: number;
-};
-
 /**
- * הקושי עולה ברציפות עם הזמן — לא בקפיצות — כדי שלא יהיה "קיר".
- * ה"שלב" הוא רק תווית שמראה לשחקן שמשהו השתנה.
+ * הקושי בזמן משחק `t` (שעון הסימולציה — שעון ההאטה מאט גם אותו).
+ * מדרגה לכל שלב; כל המספרים ב-`DIFFICULTY` (candy-config.ts).
  */
 export function difficultyAt(t: number): Difficulty {
-  return {
-    interval: Math.max(0.45, 1.3 - 0.016 * t),
-    flight: Math.max(0.95, 1.85 - 0.013 * t),
-    badChance: t < 12 ? 0 : Math.min(0.28, 0.07 + (t - 12) * 0.004),
-    goldChance: 0.08,
-    doubleChance: t < 35 ? 0 : Math.min(0.35, (t - 35) * 0.01),
-    level: Math.floor(t / LEVEL_SECONDS) + 1,
-  };
+  return difficultyForLevel(levelAt(t));
 }
 
 export type Throw = {
@@ -92,20 +100,42 @@ export type Throw = {
   from?: { x: number; y: number; z: number };
 };
 
-/** הגרלת זריקה. `rand` מוזרק כדי שיהיה אפשר לבדוק בלי אקראיות */
+/** הגרלת סוג הפריט לזריקה. `lives` — לב מוגרל רק כשחסר לב */
+export function rollKind(d: Difficulty, lives: number, rand: () => number = Math.random): CandyKind {
+  const r = rand();
+  if (r < d.badChance) {
+    const bomb = d.level >= RARE.bombShare.fromLevel && rand() < RARE.bombShare.share;
+    return bomb ? "bomb" : "bad";
+  }
+  let edge = d.badChance + d.goldChance;
+  if (r < edge) return "gold";
+  if (lives < MAX_LIVES && d.level >= RARE.heart.fromLevel) {
+    edge += RARE.heart.chance;
+    if (r < edge) return "heart";
+  }
+  if (d.level >= RARE.slow.fromLevel) {
+    edge += RARE.slow.chance;
+    if (r < edge) return "slow";
+  }
+  return "candy";
+}
+
+/**
+ * הגרלת זריקה. `targetX` כאן הוא רק **המועדף** — הסצנה מעבירה אותו
+ * דרך מתכנן ההוגנות (`pickFairTarget`), שעשוי להזיז אותו או לדחות.
+ * `rand` מוזרק כדי שיהיה אפשר לבדוק בלי אקראיות.
+ */
 export function rollThrow(
   d: Difficulty,
   halfRange: number,
   lastTargetX: number,
+  lives: number,
   rand: () => number = Math.random
 ): Throw {
-  const r = rand();
-  const kind: CandyKind =
-    r < d.badChance ? "bad" : r < d.badChance + d.goldChance ? "gold" : "candy";
+  const kind = rollKind(d, lives, rand);
 
-  // לא שתי זריקות רצופות לאותה נקודה, ולא קפיצה בלתי אפשרית בתחילת
-  // המשחק: בשלבים הראשונים היעד קרוב יחסית ליעד הקודם
-  const reach = Math.min(halfRange * 2, 1.2 + d.level * 0.5);
+  // לא שתי זריקות רצופות לאותה נקודה, ולא קפיצה גדולה בשלבים הראשונים
+  const reach = Math.min(halfRange * 2, d.reach);
   let x = lastTargetX + (rand() * 2 - 1) * reach;
   if (Math.abs(x - lastTargetX) < 0.35) x += x >= lastTargetX ? 0.5 : -0.5;
   x = Math.max(-halfRange, Math.min(halfRange, x));

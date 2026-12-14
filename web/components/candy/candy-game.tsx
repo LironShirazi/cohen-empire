@@ -5,13 +5,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { CandyScene, type GameResult, type Hud, type InputState, type Phase } from "./candy-scene";
 import { CandyLeaderboard } from "./candy-leaderboard";
+import { HatPicker } from "./hat-picker";
+import { HatIcon } from "./hat-icon";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
-import { START_LIVES } from "@/lib/candy-engine";
+import { MAX_LIVES, START_LIVES } from "@/lib/candy-engine";
+import {
+  HATS,
+  WORLDS,
+  WORLD_EVERY,
+  hatsUnlockedBetween,
+  worldAt,
+  type HatId,
+} from "@/lib/candy-config";
+import { readLocalTotal, readSelectedHat, writeLocalTotal, writeSelectedHat } from "@/lib/candy-hats";
 import {
   CANDY_BOARD_MAX,
   fetchCandyLeaderboard,
+  fetchMyTotalPoints,
   saveCandyScore,
   stashPendingScore,
   takePendingScore,
@@ -32,6 +44,11 @@ import {
 
 type SaveState = SaveResult | "idle" | "saving" | "guest";
 
+const HUD0: Hud = { score: 0, lives: START_LIVES, level: 1, caught: 0, slow: false };
+/** מתי מתחלפת התפאורה — בשיא ההבזק (`.candy-flash`, 0.75 ש') */
+const WORLD_SWAP_MS = 300;
+const WORLD_BANNER_MS = 2400;
+
 export default function CandyGame({
   signedIn,
   userId,
@@ -41,7 +58,17 @@ export default function CandyGame({
 }) {
   const [phase, setPhase] = useState<Phase>("ready");
   const [runId, setRunId] = useState(0);
-  const [hud, setHud] = useState<Hud>({ score: 0, lives: START_LIVES, level: 1, caught: 0 });
+  const [hud, setHud] = useState<Hud>(HUD0);
+  const hudRef = useRef<Hud>(HUD0);
+  // נטען רק בדפדפן (ssr:false), ולכן מותר לקרוא localStorage כבר באתחול
+  const [total, setTotal] = useState(() => readLocalTotal());
+  const [hat, setHat] = useState<HatId>(() => readSelectedHat(readLocalTotal()));
+  const [newHats, setNewHats] = useState<HatId[]>([]);
+  const totalBefore = useRef(0);
+  const [world, setWorld] = useState(0);
+  const [flashKey, setFlashKey] = useState(0);
+  const [worldBanner, setWorldBanner] = useState<{ name: string; lap: number } | null>(null);
+  const timers = useRef<number[]>([]);
   const [result, setResult] = useState<GameResult | null>(null);
   const [save, setSave] = useState<SaveState>("idle");
   const [board, setBoard] = useState<LeaderboardState | null>(null);
@@ -76,22 +103,76 @@ export default function CandyGame({
     };
   }, [signedIn, loadBoard, flash]);
 
+  // סך הנקודות מהלוח (למחובר). המקסימום עם המכשיר — לא סכום (candy-hats.ts)
+  useEffect(() => {
+    if (!signedIn || !userId) return;
+    let alive = true;
+    fetchMyTotalPoints(userId).then((server) => {
+      if (!alive || server === null) return;
+      const merged = Math.max(readLocalTotal(), server);
+      writeLocalTotal(merged);
+      setTotal(merged);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [signedIn, userId]);
+
+  useEffect(() => {
+    const list = timers.current;
+    return () => list.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  const later = useCallback((ms: number, fn: () => void) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  }, []);
+
   const onHud = useCallback(
     (next: Hud) => {
-      setHud((prev) => {
-        if (next.level > prev.level && next.level > 1) {
-          flash(`שלב ${next.level} — סבא מאיץ!`);
-        }
-        return next;
-      });
+      const prev = hudRef.current;
+      hudRef.current = next;
+      setHud(next);
+      if (next.level > prev.level && next.level > 1) {
+        flash(`שלב ${next.level} — סבא מאיץ!`);
+      }
+      const base = totalBefore.current;
+      const opened = hatsUnlockedBetween(base + prev.score, base + next.score);
+      if (opened.length) flash(`כובע חדש נפתח: ${opened[opened.length - 1].name}!`);
+
+      // עולם חדש: הבזק, התפאורה מתחלפת בשיא שלו, ובאנר עם השם
+      const w = worldAt(next.caught);
+      if (next.caught > prev.caught && w.index !== worldAt(prev.caught).index) {
+        setFlashKey((k) => k + 1);
+        setWorldBanner({ name: WORLDS[w.index].name, lap: w.lap });
+        later(WORLD_SWAP_MS, () => setWorld(w.index));
+        later(WORLD_BANNER_MS, () => setWorldBanner(null));
+      }
     },
-    [flash]
+    [flash, later]
   );
+
+  const pickHat = useCallback((id: HatId) => {
+    setHat(id);
+    writeSelectedHat(id);
+  }, []);
 
   const onOver = useCallback(
     async (r: GameResult) => {
       setResult(r);
       setPhase("over");
+      // כובעים: הסך גדל בתוצאה הזו (גם לאורח, גם אם השמירה בלוח תיכשל)
+      const before = totalBefore.current;
+      const after = before + r.score;
+      writeLocalTotal(after);
+      setTotal(after);
+      const opened = hatsUnlockedBetween(before, after).map((h) => h.id);
+      setNewHats(opened);
+      if (opened.length) {
+        // סבא חובש מיד את החדש — ושמח (candy-scene.tsx)
+        const id = opened[opened.length - 1];
+        setHat(id);
+        writeSelectedHat(id);
+      }
       if (r.score <= 0) {
         setSave("idle");
         return;
@@ -112,11 +193,18 @@ export default function CandyGame({
 
   const start = useCallback(() => {
     input.current.pointerX = null;
+    totalBefore.current = total;
+    hudRef.current = HUD0;
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    setWorld(0);
+    setWorldBanner(null);
+    setNewHats([]);
     setResult(null);
     setSave("idle");
     setRunId((n) => n + 1);
     setPhase("playing");
-  }, []);
+  }, [total]);
 
   const togglePause = useCallback(() => {
     setPhase((p) => (p === "playing" ? "paused" : p === "paused" ? "playing" : p));
@@ -175,8 +263,8 @@ export default function CandyGame({
       ref={stage}
       className="fixed inset-0 z-0 touch-none overflow-hidden select-none"
       style={{
-        background:
-          "linear-gradient(180deg, color-mix(in srgb, var(--sky) 50%, white) 0%, var(--yellow-soft) 70%)",
+        // השמיים של העולם הנוכחי (candy-config.ts ← WORLDS)
+        background: `linear-gradient(180deg, ${WORLDS[world].sky[0]} 0%, ${WORLDS[world].sky[1]} 70%)`,
       }}
       onPointerDown={track}
       onPointerMove={track}
@@ -187,7 +275,16 @@ export default function CandyGame({
         camera={{ position: [0, 3.1, 7.6], fov: 50, near: 0.1, far: 60 }}
         className="!absolute inset-0"
       >
-        <CandyScene runId={runId} phase={phase} input={input} onHud={onHud} onOver={onOver} />
+        <CandyScene
+          runId={runId}
+          phase={phase}
+          input={input}
+          hat={hat}
+          world={world}
+          totalBefore={totalBefore}
+          onHud={onHud}
+          onOver={onOver}
+        />
       </Canvas>
 
       {/* ── HUD ── */}
@@ -220,7 +317,7 @@ export default function CandyGame({
         <div className="flex items-center gap-1.5">
           {phase !== "ready" ? (
             <span className="flex gap-0.5 rounded-full bg-surface/85 px-2 py-1.5 shadow-card" aria-label={`${hud.lives} לבבות`}>
-              {Array.from({ length: START_LIVES }, (_, i) => (
+              {Array.from({ length: Math.min(MAX_LIVES, Math.max(START_LIVES, hud.lives)) }, (_, i) => (
                 <Icon
                   key={i}
                   name="heart"
@@ -243,7 +340,31 @@ export default function CandyGame({
         </div>
       </div>
 
-      {toast ? (
+      {flashKey > 0 ? (
+        <div key={flashKey} className="candy-flash pointer-events-none absolute inset-0 bg-white opacity-0" />
+      ) : null}
+
+      {worldBanner && phase !== "ready" ? (
+        <div className="pointer-events-none absolute inset-x-0 top-[96px] flex justify-center px-6">
+          <div className="candy-unlock rounded-[22px] bg-navy/90 px-6 py-3 text-center shadow-navy">
+            <p className="text-sm font-bold text-on-navy-muted">
+              {worldBanner.lap > 1 && worldBanner.name === WORLDS[0].name
+                ? `סיבוב ${worldBanner.lap} — חוזרים ל…`
+                : "עוברים ל…"}
+            </p>
+            <p className="goldtext font-display text-[30px] leading-tight">{worldBanner.name}</p>
+          </div>
+        </div>
+      ) : null}
+
+      {phase === "playing" && hud.slow ? (
+        <p className="pointer-events-none absolute inset-x-0 bottom-[max(56px,calc(env(safe-area-inset-bottom)+44px))] mx-auto flex w-fit items-center gap-1 rounded-full bg-[#2e86de] px-3 py-1 text-sm font-bold text-white shadow-card">
+          <Icon name="clock" size={18} />
+          הילוך איטי
+        </p>
+      ) : null}
+
+      {toast && !worldBanner ? (
         <p className="pointer-events-none absolute inset-x-0 top-28 mx-auto w-fit rounded-full bg-yellow px-4 py-1.5 font-display text-lg text-ink shadow-card candy-pop">
           {toast}
         </p>
@@ -257,27 +378,26 @@ export default function CandyGame({
 
       {/* ── מסכים ── */}
       {phase === "ready" ? (
-        <Overlay>
-          <p className="goldtext font-display text-[34px] leading-tight">
-            בואו לזרוק סוכריות
-            <br />
-            עם סבא
-          </p>
-          <ul className="mt-3 space-y-1.5 text-start text-[15px] text-on-navy-muted">
-            <Rule icon="candy">תפסו בסל את הסוכריות שסבא זורק</Rule>
-            <Rule icon="heart">סוכריה שנופלת לדשא — לב אחד פחות</Rule>
-            <Rule icon="warning">ברוקולי? לא תופסים!</Rule>
+        <Overlay sheet>
+          <p className="goldtext font-display text-[26px] leading-tight">בואו לזרוק סוכריות עם סבא</p>
+          <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-start text-[13px] leading-snug text-on-navy-muted">
+            <Rule icon="candy">תפסו את הסוכריות</Rule>
             <Rule icon="crown">
-              <span className="font-bold text-gold-lite">סוכריית זהב</span> = 3 נקודות
+              <span className="font-bold text-gold-lite">זהב</span> = 3 נקודות
             </Rule>
+            <Rule icon="warning">ברוקולי ופצצה — לא!</Rule>
+            <Rule icon="heart">לב = עוד חיים</Rule>
+            <Rule icon="clock">שעון = הילוך איטי</Rule>
+            <Rule icon="flag">{WORLD_EVERY} סוכריות = עולם חדש</Rule>
           </ul>
-          <p className="mt-2 text-xs text-on-navy-muted opacity-80">
-            גוררים באצבע · במחשב: חצים או A / D
+          <p className="mt-1.5 text-xs text-on-navy-muted opacity-80">
+            סוכריה שנופלת לדשא — לב פחות · גוררים באצבע · במחשב: חצים או A / D
           </p>
-          <Button variant="accent" size="lg" className="mt-4 w-full" onClick={start}>
+          <Button variant="accent" size="lg" className="mt-3 w-full" onClick={start}>
             <Icon name="play" size={22} />
             יאללה, מתחילים!
           </Button>
+          <HatPicker total={total} selected={hat} onSelect={pickHat} />
           <CandyLeaderboard state={board} myId={userId} />
           {!signedIn ? (
             <p className="mt-2 text-xs text-on-navy-muted opacity-80">
@@ -299,7 +419,8 @@ export default function CandyGame({
       ) : null}
 
       {phase === "over" && result ? (
-        <Overlay>
+        <Overlay sheet>
+          {newHats.length ? <HatUnlocked id={newHats[newHats.length - 1]} /> : null}
           <p className="font-display text-xl text-on-navy-muted">נגמרו הלבבות!</p>
           <p className="goldtext font-display text-[64px] leading-none" dir="ltr">
             {result.score}
@@ -319,6 +440,7 @@ export default function CandyGame({
             <Icon name="back" size={20} />
             חזרה למסך הבית
           </Link>
+          <HatPicker total={total} selected={hat} onSelect={pickHat} fresh={newHats} />
           <CandyLeaderboard state={board} myId={userId} />
         </Overlay>
       ) : null}
@@ -326,11 +448,23 @@ export default function CandyGame({
   );
 }
 
-function Overlay({ children }: { children: React.ReactNode }) {
+/**
+ * `sheet` — כרטיס בחצי התחתון (פתיחה וסיום), כדי שסבא והכובע שלו
+ * יישארו גלויים מעליו. ההפסקה נשארת במרכז.
+ */
+function Overlay({ children, sheet = false }: { children: React.ReactNode; sheet?: boolean }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-navy/35 px-4 py-20">
+    <div
+      className={`absolute inset-0 flex justify-center px-4 ${
+        sheet
+          ? "items-end bg-gradient-to-b from-transparent via-navy/10 to-navy/45 pb-[max(12px,env(safe-area-inset-bottom))] pt-20"
+          : "items-center bg-navy/35 py-20"
+      }`}
+    >
       <div
-        className="cosmic max-h-full w-full max-w-sm touch-pan-y overflow-y-auto rounded-[26px] px-5 py-6 text-center shadow-navy"
+        className={`cosmic w-full max-w-sm touch-pan-y overflow-y-auto rounded-[26px] px-5 text-center shadow-navy ${
+          sheet ? "max-h-[50dvh] py-5" : "max-h-full py-6"
+        }`}
         onPointerDown={(e) => e.stopPropagation()}
       >
         {children}
@@ -339,10 +473,37 @@ function Overlay({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Rule({ icon, children }: { icon: "candy" | "heart" | "warning" | "crown"; children: React.ReactNode }) {
+/** כובע חדש בסוף משחק — סבא כבר חובש אותו (ושמח, candy-scene.tsx) */
+function HatUnlocked({ id }: { id: HatId }) {
+  const hat = HATS.find((h) => h.id === id);
+  if (!hat) return null;
   return (
-    <li className="flex items-center gap-2">
-      <Icon name={icon} size={20} className="text-gold-lite" />
+    <div className="mb-3 flex items-center gap-3 rounded-2xl border-2 border-yellow/70 bg-yellow/12 px-3 py-2 text-start">
+      <span className="candy-unlock shrink-0 rounded-full bg-white/10 p-1.5">
+        <HatIcon id={id} size={48} />
+      </span>
+      <span>
+        <span className="block font-display text-[22px] leading-tight text-gold-lite">
+          כובע חדש: {hat.name}!
+        </span>
+        <span className="block text-sm text-on-navy-muted">
+          צברתם {hat.at} נקודות, וסבא כבר חובש אותו
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function Rule({
+  icon,
+  children,
+}: {
+  icon: "candy" | "heart" | "warning" | "crown" | "clock" | "flag";
+  children: React.ReactNode;
+}) {
+  return (
+    <li className="flex items-center gap-1.5">
+      <Icon name={icon} size={18} className="shrink-0 text-gold-lite" />
       {children}
     </li>
   );

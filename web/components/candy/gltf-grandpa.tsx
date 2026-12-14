@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
-import { useFrame } from "@react-three/fiber";
+import { createPortal, useFrame } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import {
@@ -14,6 +14,8 @@ import {
   type GrandpaHandle,
 } from "./grandpa-config";
 import { WINDUP } from "@/lib/candy-engine";
+import type { HatId } from "@/lib/candy-config";
+import { HatModel } from "./hats";
 
 /** משך המעבר בין קליפים (crossfade) */
 const FADE = 0.2;
@@ -34,10 +36,12 @@ const FADE_THROW = 0.12;
 export function GltfGrandpa({
   modelUrl,
   animationsUrl,
+  hat = "kippah",
   ref,
 }: {
   modelUrl: string;
   animationsUrl?: string;
+  hat?: HatId;
   ref?: Ref<GrandpaHandle>;
 }) {
   const files = useGLTF(animationsUrl ? [modelUrl, animationsUrl] : [modelUrl], false, true);
@@ -67,6 +71,7 @@ export function GltfGrandpa({
   }, [model.scene]);
 
   const hand = useMemo(() => handVertexOf(model.scene), [model.scene]);
+  const head = useMemo(() => headAnchorOf(model.scene), [model.scene]);
 
 
   /**
@@ -188,9 +193,97 @@ export function GltfGrandpa({
       <group scale={fit.s} position={[fit.x, fit.y, fit.z]}>
         <primitive object={model.scene} />
       </group>
+      {/* הכובע הוא ילד של עצם הראש — זז עם כל הנהון וקפיצה. הכיפה בדגם עצמו */}
+      {head && hat !== "kippah"
+        ? createPortal(
+            <group position={head.position} quaternion={head.quaternion} scale={head.scale}>
+              <HatModel id={hat} />
+            </group>,
+            head.bone
+          )
+        : null}
     </group>
   );
 }
+
+type HeadAnchor = {
+  bone: THREE.Bone;
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  scale: THREE.Vector3;
+};
+const heads = new WeakMap<THREE.Object3D, HeadAnchor | null>();
+
+/**
+ * איפה לשים כובע: קודקוד הראש, ברדיוס של הראש, **במרחב של עצם `Head`**.
+ *
+ * ⚠️ כמו ב-`handVertexOf`: בשלד של Rodin העצמות בחצי מקנה המידה של
+ * הרשת, ולכן אי אפשר פשוט לשים את הכובע "מעל העצם". מודדים את
+ * הורטקסים של הראש (משקל ≥ 0.5 לעצם הראש) **בתנוחת המנוחה**, בונים
+ * מטריצה בעולם — קודקוד, זקוף, קנה מידה = חצי רוחב הראש — ומתרגמים
+ * אותה למרחב המקומי של העצם (`boneWorld⁻¹ × hatWorld`). מאז הכובע
+ * רוכב על העצם כמו הורטקסים עצמם. במטמון לפי סצנה, כמו `fitOf`.
+ */
+function headAnchorOf(scene: THREE.Object3D): HeadAnchor | null {
+  if (heads.has(scene)) return heads.get(scene)!;
+  let mesh: THREE.SkinnedMesh | null = null;
+  scene.traverse((o) => {
+    if (!mesh && (o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh;
+  });
+  const m = mesh as THREE.SkinnedMesh | null;
+  const joint = m?.skeleton.bones.findIndex((b) => HEAD_BONE.test(b.name)) ?? -1;
+  if (!m || joint < 0) {
+    heads.set(scene, null);
+    return null;
+  }
+  const headTop = m.skeleton.bones.findIndex((b) => /headtop/i.test(b.name));
+  const bone = m.skeleton.bones[joint];
+  scene.updateMatrixWorld(true);
+  const idx = m.geometry.getAttribute("skinIndex");
+  const w = m.geometry.getAttribute("skinWeight");
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < idx.count; i++) {
+    let weight = 0;
+    for (let k = 0; k < 4; k++) {
+      const j = idx.getComponent(i, k);
+      if (j === joint || j === headTop) weight += w.getComponent(i, k);
+    }
+    if (weight < 0.5) continue;
+    m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+    box.expandByPoint(v);
+  }
+  if (box.isEmpty()) {
+    heads.set(scene, null);
+    return null;
+  }
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  // רוחב ולא עומק: בעומק נכנסים האף והעורף
+  const r = (size.x / 2) * HAT_FIT.radius;
+  const top = new THREE.Vector3(center.x, box.max.y - r * HAT_FIT.sink, center.z + r * HAT_FIT.back);
+  const hatWorld = new THREE.Matrix4().compose(top, new THREE.Quaternion(), new THREE.Vector3(r, r, r));
+  const local = bone.matrixWorld.clone().invert().multiply(hatWorld);
+  const anchor: HeadAnchor = {
+    bone,
+    position: new THREE.Vector3(),
+    quaternion: new THREE.Quaternion(),
+    scale: new THREE.Vector3(),
+  };
+  local.decompose(anchor.position, anchor.quaternion, anchor.scale);
+  heads.set(scene, anchor);
+  return anchor;
+}
+
+/** "Head" או "mixamorig:Head" — לא HeadTop_End */
+const HEAD_BONE = /(^|[:|_])head$/i;
+
+/**
+ * כיוונון ההלבשה על הדגם הנוכחי: רדיוס הכובע ביחס לחצי רוחב הראש,
+ * כמה להוריד מהקודקוד (ביחידות רדיוס) וכמה להזיז אחורה (+ = אל הפנים).
+ * נמדד בצילומים — דגם אחר = לבדוק שוב.
+ */
+const HAT_FIT = { radius: 1, sink: 0.42, back: -0.08 };
 
 type Acts = {
   map: Partial<Record<GrandpaAction, THREE.AnimationAction>>;

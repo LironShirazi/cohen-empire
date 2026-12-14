@@ -1,0 +1,163 @@
+/**
+ * «בואו לזרוק סוכריות עם סבא» — כל הכיוונונים במקום אחד.
+ *
+ * ⚠️ קובץ טהור **בלי שום import**: הבדיקות (`candy-fairness.test.ts`) רצות
+ * ב-`node --test` עם הסרת טיפוסים בלבד, שלא יודע לפתור ייבוא בלי סיומת.
+ *
+ * ⚠️ התקרה ב-DB (0037, `candy_scores_rate`) היא 8 נקודות לשנייה בממוצע
+ * על כל המשחק. בקצב המהיר ביותר כאן (זריקה כל ~0.55 ש', עד 30% כפולות,
+ * 8% זהב) שחקן מושלם צובר ~3 לשנייה. מי שמשנה קצב/ניקוד — לוודא שוב.
+ *
+ * המסמך: docs/candy-game.md («עקומת הקושי», «הוגנות», «עולמות», «כובעים»).
+ */
+
+// ── קושי ──────────────────────────────────────────────────────────
+
+/**
+ * הקושי עולה **במדרגות**: שלב חדש כל `levelSeconds` שניות משחק, ובכל
+ * שלב הזריקות תכופות ומהירות קצת יותר (כפל ב-`factor`) עד הרצפה (`min`).
+ * שלב 1 רגוע בכוונה — הזריקה הראשונה נוחתת אחרי ~3.5 שניות, וכל סוכריה
+ * עפה יותר משתי שניות.
+ */
+export const DIFFICULTY = {
+  levelSeconds: 15,
+  /** הזריקה הראשונה — שנייה של "להתמקם" */
+  firstThrow: 1.0,
+  /** שניות בין זריקה לזריקה (±15% אקראי) */
+  interval: { start: 1.6, factor: 0.92, min: 0.55 },
+  /** שניות מעוף מהיד ועד הסל (±10% אקראי) */
+  flight: { start: 2.2, factor: 0.94, min: 1.0 },
+  /** כמה רחוק (מ') יכול היעד לקפוץ מהיעד הקודם */
+  reach: { start: 1.1, perLevel: 0.4 },
+  /** ברוקולי/פצצה — מהשלב השני, לאט */
+  badChance: { fromLevel: 2, start: 0.05, perLevel: 0.025, max: 0.2 },
+  /** זריקה כפולה (שתי סוכריות כמעט יחד) — מהשלב הרביעי */
+  doubleChance: { fromLevel: 4, start: 0.06, perLevel: 0.03, max: 0.3 },
+  goldChance: 0.08,
+} as const;
+
+export type Difficulty = {
+  level: number;
+  interval: number;
+  flight: number;
+  reach: number;
+  badChance: number;
+  doubleChance: number;
+  goldChance: number;
+};
+
+export function levelAt(t: number) {
+  return Math.floor(Math.max(0, t) / DIFFICULTY.levelSeconds) + 1;
+}
+
+/** הקושי של שלב — מדרגה אחת לכל שלב, בלי שיפוע בתוך השלב */
+export function difficultyForLevel(level: number): Difficulty {
+  const D = DIFFICULTY;
+  const n = Math.max(0, level - 1);
+  const ramp = (c: { fromLevel: number; start: number; perLevel: number; max: number }) =>
+    level < c.fromLevel ? 0 : Math.min(c.max, c.start + (level - c.fromLevel) * c.perLevel);
+  return {
+    level,
+    interval: Math.max(D.interval.min, D.interval.start * D.interval.factor ** n),
+    flight: Math.max(D.flight.min, D.flight.start * D.flight.factor ** n),
+    reach: D.reach.start + n * D.reach.perLevel,
+    badChance: ramp(D.badChance),
+    doubleChance: ramp(D.doubleChance),
+    goldChance: D.goldChance,
+  };
+}
+
+// ── פריטים נדירים ────────────────────────────────────────────────
+
+export const LIVES = { start: 3, max: 5 } as const;
+
+/**
+ * סיכוי לזריקה (אחרי ההגרלה של ברוקולי/זהב). לב רק כשחסר לב;
+ * פצצה היא "רע" נדיר יותר מהברוקולי, מאותו כלל בדיוק (תפיסה = לב פחות).
+ */
+export const RARE = {
+  heart: { chance: 0.03, fromLevel: 2 },
+  slow: { chance: 0.02, fromLevel: 4 },
+  /** מתוך הזריקות ה"רעות" — כמה מהן פצצה במקום ברוקולי */
+  bombShare: { fromLevel: 5, share: 0.35 },
+} as const;
+
+/** שעון ההאטה: כל העולם (זריקות ומעוף) רץ בקצב הזה, הסל לא */
+export const SLOW_TIME = { seconds: 6, rate: 0.55 } as const;
+
+// ── הוגנות ────────────────────────────────────────────────────────
+
+/**
+ * הסל לא זז מהר מזה (מ'/ש') — גם באצבע וגם במקלדת. הקצב האמיתי,
+ * והמתכנן (`FAIRNESS.speed`) מניח פחות ממנו כדי להשאיר מרווח לאדם.
+ */
+export const BASKET_MAX_SPEED = 8;
+
+/** חצי רוחב פתח הסל + רדיוס סוכריה — סובלנות התפיסה */
+export const CATCH_HALF_WIDTH = 0.5;
+
+export const FAIRNESS = {
+  /** מהירות הסל שהמתכנן מניח (מ'/ש') — ~60% מהמקסימום */
+  speed: 5,
+  /** זמן תגובה: בזמן הזה אחרי נחיתה (או מעכשיו) הסל לא נחשב כזז */
+  reaction: 0.15,
+  /** הסל צריך להיות עד המרחק הזה ממרכז הסוכריה (מתוך 0.5 האמיתי) */
+  window: 0.32,
+  /** פריט רע: הסל חייב להיות רחוק ממנו לפחות כך ברגע הנחיתה שלו */
+  avoid: CATCH_HALF_WIDTH + 0.12,
+  /** ניסיונות ליעד הוגן לפני שהזריקה נדחית */
+  attempts: 16,
+  /** זריקה שלא נמצא לה יעד הוגן נדחית בכך (שניות) */
+  retryDelay: 0.2,
+} as const;
+
+// ── עולמות ────────────────────────────────────────────────────────
+
+/** עולם חדש כל כך הרבה סוכריות שנתפסו במשחק */
+export const WORLD_EVERY = 25;
+
+export type WorldId = "home" | "shul" | "grocery" | "field" | "barn";
+
+/**
+ * הסדר של העולמות. אחרי הרפת חוזרים הביתה (לולאה) — סבא חוזר הביתה
+ * מהסיבוב, והבאנר אומר "סיבוב 2".
+ * `sky` הוא הרקע (CSS) מאחורי הקנבס, `ground` צבע הקרקע.
+ */
+export const WORLDS: { id: WorldId; name: string; sky: [string, string]; ground: string }[] = [
+  { id: "home", name: "הבית של סבא", sky: ["#bfe0f7", "#fff3c4"], ground: "#8cc152" },
+  { id: "shul", name: "בית הכנסת", sky: ["#f9d9a8", "#fff1d6"], ground: "#d9ccb0" },
+  { id: "grocery", name: "המכולת של סבא", sky: ["#a8d8f0", "#fde7c8"], ground: "#b7b2a6" },
+  { id: "field", name: "השדה", sky: ["#8fd0ff", "#f2f7c4"], ground: "#9fc35a" },
+  { id: "barn", name: "הרפת", sky: ["#ffc9a0", "#ffeec9"], ground: "#b9a060" },
+];
+
+export function worldAt(caught: number) {
+  const n = Math.floor(Math.max(0, caught) / WORLD_EVERY);
+  return { index: n % WORLDS.length, lap: Math.floor(n / WORLDS.length) + 1 };
+}
+
+// ── כובעים ────────────────────────────────────────────────────────
+
+export type HatId = "kippah" | "party" | "chef" | "straw" | "fedora" | "crown";
+
+/**
+ * נפתחים לפי **סך הנקודות** בכל המשחקים של השחקן (לוח השיאים למחובר,
+ * localStorage לאורח — `lib/candy-hats.ts`). הכיפה היא של הדגם עצמו.
+ */
+export const HATS: { id: HatId; name: string; at: number }[] = [
+  { id: "kippah", name: "כיפה", at: 0 },
+  { id: "party", name: "כובע מסיבה", at: 100 },
+  { id: "chef", name: "כובע שף", at: 300 },
+  { id: "straw", name: "כובע קש", at: 600 },
+  { id: "fedora", name: "מגבעת", at: 1000 },
+  { id: "crown", name: "כתר", at: 2000 },
+];
+
+export function isHatUnlocked(id: HatId, total: number) {
+  return total >= (HATS.find((h) => h.id === id)?.at ?? Infinity);
+}
+
+/** הכובעים שנפתחו בדיוק במעבר מ-`before` ל-`after` נקודות */
+export function hatsUnlockedBetween(before: number, after: number) {
+  return HATS.filter((h) => h.at > before && h.at <= after);
+}
