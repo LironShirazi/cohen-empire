@@ -208,7 +208,7 @@ function Shul() {
   );
 }
 
-// ── 3. המכולת של סבא ────────────────────────────────────────────
+// ── 3. היפר כהן ────────────────────────────────────────────────
 
 function useSignTexture(text: string) {
   return useMemo(() => {
@@ -222,7 +222,7 @@ function useSignTexture(text: string) {
     x.lineWidth = 8;
     x.strokeRect(6, 6, c.width - 12, c.height - 12);
     x.fillStyle = "#ffd400";
-    x.font = "bold 60px 'Secular One', 'Rubik', Arial, sans-serif";
+    x.font = "bold 74px 'Secular One', 'Rubik', Arial, sans-serif";
     x.textAlign = "center";
     x.textBaseline = "middle";
     x.direction = "rtl";
@@ -253,7 +253,7 @@ function Crate({ x, z, fruit }: { x: number; z: number; fruit: string }) {
 }
 
 function Grocery() {
-  const sign = useSignTexture("המכולת של סבא");
+  const sign = useSignTexture("היפר כהן");
   const stripes = 8;
   return (
     <group>

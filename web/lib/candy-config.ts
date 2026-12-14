@@ -47,6 +47,17 @@ export type Difficulty = {
   goldChance: number;
 };
 
+/**
+ * השלב שבו גם המרווח וגם המעוף כבר ברצפה — המהירות המלאה (13, ב-2:00).
+ * אחריו "סבא מאיץ" כבר לא נכון, והטוסט לא מוצג.
+ */
+export function maxSpeedLevel() {
+  const D = DIFFICULTY;
+  const steps = (c: { start: number; factor: number; min: number }) =>
+    Math.ceil(Math.log(c.min / c.start) / Math.log(c.factor));
+  return Math.max(steps(D.interval), steps(D.flight)) + 1;
+}
+
 export function levelAt(t: number) {
   return Math.floor(Math.max(0, t) / DIFFICULTY.levelSeconds) + 1;
 }
@@ -127,7 +138,7 @@ export type WorldId = "home" | "shul" | "grocery" | "field" | "barn";
 export const WORLDS: { id: WorldId; name: string; sky: [string, string]; ground: string }[] = [
   { id: "home", name: "הבית של סבא", sky: ["#bfe0f7", "#fff3c4"], ground: "#8cc152" },
   { id: "shul", name: "בית הכנסת", sky: ["#f9d9a8", "#fff1d6"], ground: "#d9ccb0" },
-  { id: "grocery", name: "המכולת של סבא", sky: ["#a8d8f0", "#fde7c8"], ground: "#b7b2a6" },
+  { id: "grocery", name: "היפר כהן", sky: ["#a8d8f0", "#fde7c8"], ground: "#b7b2a6" },
   { id: "field", name: "השדה", sky: ["#8fd0ff", "#f2f7c4"], ground: "#9fc35a" },
   { id: "barn", name: "הרפת", sky: ["#ffc9a0", "#ffeec9"], ground: "#b9a060" },
 ];
@@ -139,7 +150,7 @@ export function worldAt(caught: number) {
 
 // ── כובעים ────────────────────────────────────────────────────────
 
-export type HatId = "kippah" | "party" | "chef" | "straw" | "sombrero" | "fedora" | "papakha" | "crown";
+export type HatId = "kippah" | "party" | "chef" | "sombrero" | "fedora" | "papakha" | "crown";
 
 /**
  * נפתחים לפי **סך הנקודות** בכל המשחקים של השחקן (לוח השיאים למחובר,
@@ -149,13 +160,26 @@ export const HATS: { id: HatId; name: string; at: number }[] = [
   { id: "kippah", name: "כיפה", at: 0 },
   { id: "party", name: "כובע מסיבה", at: 100 },
   { id: "chef", name: "כובע שף", at: 300 },
-  { id: "straw", name: "כובע קש", at: 600 },
-  { id: "sombrero", name: "סומבררו", at: 800 },
+  // הסומבררו החליף את כובע הקש — אותו מקום ואותו סף
+  { id: "sombrero", name: "סומבררו", at: 600 },
   { id: "fedora", name: "מגבעת", at: 1000 },
   // הפפאחה של סבא האמיתי — מהתמונה המשפחתית
   { id: "papakha", name: "הכובע מגיאורגיה", at: 1500 },
   { id: "crown", name: "כתר", at: 2000 },
 ];
+
+/**
+ * מזהים ישנים שנשמרו במכשיר (`ce-candy-hat`) — לכובע שתפס את מקומם.
+ * כובע הקש (600) הוחלף בסומבררו באותו סף, אז מי שבחר בו נשאר עם כובע.
+ */
+const LEGACY_HATS: Record<string, HatId> = { straw: "sombrero" };
+
+/** מזהה כובע מהאחסון — מוכר, ממופה מגרסה ישנה, או null */
+export function normalizeHatId(id: string | null | undefined): HatId | null {
+  if (!id) return null;
+  const mapped = LEGACY_HATS[id] ?? id;
+  return HATS.some((h) => h.id === mapped) ? (mapped as HatId) : null;
+}
 
 export function isHatUnlocked(id: HatId, total: number) {
   return total >= (HATS.find((h) => h.id === id)?.at ?? Infinity);

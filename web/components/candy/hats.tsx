@@ -61,24 +61,6 @@ export function HatModel({ id }: { id: HatId }) {
           </mesh>
         </group>
       );
-    case "straw":
-      return (
-        <group position={[0, -0.36, 0]} rotation={[-0.08, 0, 0]}>
-          <mesh material={m.straw}>
-            <cylinderGeometry args={[1.75, 1.75, 0.07, 32]} />
-          </mesh>
-          <mesh material={m.straw} position={[0, 0.34, 0]}>
-            <cylinderGeometry args={[0.72, 0.86, 0.66, 24]} />
-          </mesh>
-          <mesh material={m.band} position={[0, 0.12, 0]}>
-            <cylinderGeometry args={[0.875, 0.875, 0.18, 24, 1, true]} />
-          </mesh>
-          {/* אוכף קטן בכתר, כמו בכובע קש אמיתי */}
-          <mesh material={m.strawDark} position={[0, 0.67, 0]} scale={[1, 0.25, 1]}>
-            <sphereGeometry args={[0.72, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          </mesh>
-        </group>
-      );
     case "sombrero":
       return <SombreroHat />;
     case "fedora":
@@ -158,8 +140,6 @@ function makeMaterials() {
     partyStripe: l("#ffd400"),
     white: l("#ffffff"),
     cream: l("#eee6d6"),
-    straw: l("#e8c26a"),
-    strawDark: l("#d4a94c"),
     band: l("#e4002b"),
     felt: l("#4b4f5c"),
     feltDark: l("#3a3d47"),

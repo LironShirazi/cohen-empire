@@ -18,6 +18,8 @@ import {
   difficultyForLevel,
   hatsUnlockedBetween,
   levelAt,
+  maxSpeedLevel,
+  normalizeHatId,
   worldAt,
 } from "./candy-config.ts";
 
@@ -211,6 +213,9 @@ describe("עקומת הקושי", () => {
     assert.equal(top(110), false);
     assert.equal(top(119.9), false);
     assert.equal(top(120), true);
+    // השלב של המהירות המלאה — אחריו אין טוסט "סבא מאיץ"
+    assert.equal(maxSpeedLevel(), 13);
+    assert.equal(levelAt(120), maxSpeedLevel());
     // התקרות של ה"רע" והכפולות — גם הן עד אז
     const d = difficultyForLevel(levelAt(120));
     assert.equal(d.badChance, DIFFICULTY.badChance.max);
@@ -245,16 +250,30 @@ describe("עולמות וכובעים", () => {
     assert.equal(HATS[0].at, 0);
     assert.deepEqual(hatsUnlockedBetween(90, 120).map((h) => h.id), ["party"]);
     assert.deepEqual(hatsUnlockedBetween(100, 120), []);
-    assert.deepEqual(hatsUnlockedBetween(250, 700).map((h) => h.id), ["chef", "straw"]);
-    // הסומבררו — בין כובע הקש למגבעת
-    assert.deepEqual(hatsUnlockedBetween(700, 900).map((h) => h.id), ["sombrero"]);
-    assert.deepEqual(hatsUnlockedBetween(599, 1000).map((h) => h.id), ["straw", "sombrero", "fedora"]);
+    // הסומבררו במקום כובע הקש — אותו סף (600)
+    assert.deepEqual(HATS.map((h) => [h.id, h.at]), [
+      ["kippah", 0], ["party", 100], ["chef", 300], ["sombrero", 600],
+      ["fedora", 1000], ["papakha", 1500], ["crown", 2000],
+    ]);
+    assert.deepEqual(hatsUnlockedBetween(250, 700).map((h) => h.id), ["chef", "sombrero"]);
+    assert.deepEqual(hatsUnlockedBetween(599, 1000).map((h) => h.id), ["sombrero", "fedora"]);
     // הכובע מגיאורגיה — בין המגבעת לכתר
     assert.deepEqual(hatsUnlockedBetween(1400, 1600).map((h) => h.id), ["papakha"]);
     assert.equal(HATS.find((h) => h.id === "papakha")?.name, "הכובע מגיאורגיה");
-    // הבורר בארבע עמודות — שתי שורות מלאות
-    assert.equal(HATS.length % 4, 0);
     assert.deepEqual(hatsUnlockedBetween(900, 2100).map((h) => h.id), ["fedora", "papakha", "crown"]);
+  });
+
+  it("כובע קש שנשמר במכשיר הופך לסומבררו", () => {
+    assert.equal(normalizeHatId("straw"), "sombrero");
+    assert.equal(normalizeHatId("sombrero"), "sombrero");
+    assert.equal(normalizeHatId("crown"), "crown");
+    assert.equal(normalizeHatId("nope"), null);
+    assert.equal(normalizeHatId(null), null);
+  });
+
+  it("העולם השלישי הוא «היפר כהן»", () => {
+    assert.deepEqual(WORLDS.map((w) => w.id), ["home", "shul", "grocery", "field", "barn"]);
+    assert.equal(WORLDS[2].name, "היפר כהן");
   });
 
   it("חלון התפיסה של המתכנן צר מהסל האמיתי", () => {

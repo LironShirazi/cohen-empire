@@ -37,13 +37,6 @@ const art: Record<HatId, React.ReactNode> = {
       <path d="M13 22h22" stroke="#fff" strokeWidth="3" />
     </>
   ),
-  straw: (
-    <>
-      <ellipse cx="24" cy="33" rx="22" ry="6" fill="#e8c26a" />
-      <path d="M14 33c0-10 3-16 10-16s10 6 10 16z" fill="#e8c26a" stroke="#c99e45" strokeWidth="1.2" />
-      <path d="M14.3 28h19.4v4.4H14.3z" fill="#e4002b" />
-    </>
-  ),
   // הסומבררו: שוליים רחבים מקופלים בקצה, כתר גבוה ומעוגל, קליעה וסרט צבעוני
   sombrero: (
     <>

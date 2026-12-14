@@ -16,6 +16,7 @@ import {
   WORLDS,
   WORLD_EVERY,
   hatsUnlockedBetween,
+  maxSpeedLevel,
   worldAt,
   type HatId,
 } from "@/lib/candy-config";
@@ -30,6 +31,9 @@ import {
   type LeaderboardState,
   type SaveResult,
 } from "@/lib/candy-scores";
+
+/** אחרי השלב הזה המהירות כבר לא עולה — אין טוסט "סבא מאיץ" */
+const MAX_SPEED_LEVEL = maxSpeedLevel();
 
 /**
  * «בואו לזרוק סוכריות עם סבא» — המעטפת: קנבס, HUD ומסכי פתיחה/סיום.
@@ -132,7 +136,7 @@ export default function CandyGame({
       const prev = hudRef.current;
       hudRef.current = next;
       setHud(next);
-      if (next.level > prev.level && next.level > 1) {
+      if (next.level > prev.level && next.level > 1 && next.level <= MAX_SPEED_LEVEL) {
         flash(`שלב ${next.level} — סבא מאיץ!`);
       }
       const base = totalBefore.current;
