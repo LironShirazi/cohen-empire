@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { CandyScene, type GameResult, type Hud, type InputState, type Phase } from "./candy-scene";
+import { CandyScene, HUD0, type GameResult, type Hud, type InputState, type Phase } from "./candy-scene";
 import { CandyLeaderboard } from "./candy-leaderboard";
 import { HatPicker } from "./hat-picker";
 import { HatIcon } from "./hat-icon";
@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { MAX_LIVES, START_LIVES } from "@/lib/candy-engine";
 import {
+  GRANDMA,
   HATS,
   WORLDS,
   WORLD_EVERY,
@@ -48,7 +49,6 @@ const MAX_SPEED_LEVEL = maxSpeedLevel();
 
 type SaveState = SaveResult | "idle" | "saving" | "guest";
 
-const HUD0: Hud = { score: 0, lives: START_LIVES, level: 1, caught: 0, slow: false };
 /** מתי מתחלפת התפאורה — בשיא ההבזק (`.candy-flash`, 0.75 ש') */
 const WORLD_SWAP_MS = 300;
 const WORLD_BANNER_MS = 2400;
@@ -143,6 +143,7 @@ export default function CandyGame({
       const prev = hudRef.current;
       hudRef.current = next;
       setHud(next);
+      if (next.grandma && !prev.grandma) flash("סבתא הצטרפה!");
       if (next.level > prev.level && next.level > 1 && next.level <= MAX_SPEED_LEVEL) {
         flash(`שלב ${next.level} — סבא מאיץ!`);
       }
@@ -325,6 +326,17 @@ export default function CandyGame({
             <span className="mt-1 rounded-full bg-surface/80 px-2.5 text-xs font-bold text-ink">
               שלב {hud.level}
             </span>
+            {/* סוכריה של סבתא — "+2" קטן שעולה ונעלם ליד הניקוד */}
+            {hud.bonus > 0 && phase === "playing" ? (
+              <span
+                key={hud.bonus}
+                className="candy-bonus mt-0.5 font-display text-lg leading-none text-brand"
+                dir="ltr"
+                aria-hidden
+              >
+                +{GRANDMA.candyPoints}
+              </span>
+            ) : null}
           </div>
         ) : null}
 

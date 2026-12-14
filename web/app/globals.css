@@ -786,6 +786,24 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     transform: scale(1.25);
   }
 }
+/* סוכריה של סבתא (+2): עולה מעט ונעלמת — עדין, לא עוד טוסט */
+.candy-bonus {
+  animation: candy-bonus 0.9s ease-out both;
+}
+@keyframes candy-bonus {
+  0% {
+    transform: translateY(6px) scale(0.8);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(0) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-14px) scale(1);
+    opacity: 0;
+  }
+}
 /* מעבר עולם במשחק הסוכריות: הבזק לבן קצר, והתפאורה מתחלפת בשיא שלו */
 .candy-flash {
   animation: candy-flash 0.75s ease-in-out forwards;
@@ -823,6 +841,9 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   .candy-pop,
   .candy-unlock {
     animation: none;
+  }
+  .candy-bonus {
+    animation-duration: 0.01s;
   }
   .candy-flash {
     animation-duration: 0.3s;
