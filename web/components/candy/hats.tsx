@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import type { HatId } from "@/lib/candy-config";
 import { PapakhaHat } from "./papakha";
+import { SombreroHat } from "./sombrero";
 
 /**
  * הכובעים של סבא — פרימיטיבים בלבד, בלי קבצים להוריד.
@@ -78,6 +79,8 @@ export function HatModel({ id }: { id: HatId }) {
           </mesh>
         </group>
       );
+    case "sombrero":
+      return <SombreroHat />;
     case "fedora":
       return (
         <group position={[0, -0.34, 0]} rotation={[-0.06, 0, 0.1]}>

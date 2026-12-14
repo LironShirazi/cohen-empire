@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import * as THREE from "three";
 
 /**
- * «הכובע של סבא» — הפפאחה מהתמונה המשפחתית: פרווה קצרה ופרועה בחום-אפרפר,
+ * «הכובע מגיאורגיה» — הפפאחה מהתמונה המשפחתית: פרווה קצרה ופרועה בחום-שזוף,
  * גליל רחב מהראש שמתעגל למעלה לגג כמעט שטוח, ויושב נמוך — עד מעל הגבות.
  *
  * **פרוות שכבות (shell fur) בקריאת ציור אחת.** הגוף הוא Lathe עם פרופיל
@@ -49,10 +49,15 @@ const PROFILE: [number, number][] = [
 
 const SHELLS = 12;
 /** אורך הסיב ביחידות רדיוס ראש */
-const FUR = 0.13;
-/** שורש → קצה. נלקח מהתמונה (חום-אפרפר, קצוות שזופים) */
-const ROOT = new THREE.Color("#3d2e1e");
-const TIP = new THREE.Color("#ad9470");
+const FUR = 0.11;
+/**
+ * שורש → קצה, בחום-שזוף חם (בסיס ~#8b6a45). הגוון הקודם (#3d2e1e→#ad9470)
+ * יצא זית-אפרפר על המסך, כי הטקסטורה מכפילה אותו עוד בגוון ירקרק.
+ */
+const ROOT = new THREE.Color("#5a4029");
+const TIP = new THREE.Color("#b98d55");
+/** אור עצמי חלש — שהשפה התחתונה (שפונה לקרקע) לא תיפול לפס שחור */
+const AMBIENT_LIFT = 0.14;
 const TEX = 128;
 
 function rng(seed: number) {
@@ -88,7 +93,7 @@ function build() {
     const radial = Math.hypot(v.x, v.z);
     if (radial < 1e-4) continue;
     // גושים בעיקר בדופן ובשוליים העליונים; השפה התחתונה כמעט חלקה
-    const d = lumps(v.x, v.y, v.z) * 0.08 * THREE.MathUtils.smoothstep(v.y, -0.64, -0.45);
+    const d = lumps(v.x, v.y, v.z) * 0.05 * THREE.MathUtils.smoothstep(v.y, -0.64, -0.45);
     v.x += (v.x / radial) * d;
     v.z += (v.z / radial) * d;
     v.y += d * 0.6 * THREE.MathUtils.smoothstep(v.y, 0.3, 0.65);
@@ -120,6 +125,7 @@ function build() {
     shader.uniforms.furLen = { value: FUR };
     shader.uniforms.furRoot = { value: ROOT };
     shader.uniforms.furTip = { value: TIP };
+    shader.uniforms.furLift = { value: AMBIENT_LIFT };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -132,7 +138,7 @@ varying float vShell;`
         `#include <begin_vertex>
 vShell = float(gl_InstanceID) / ${SHELLS - 1}.0;
 transformed += objectNormal * vShell * furLen;
-transformed.y -= vShell * vShell * furLen * 0.55;`
+transformed.y -= vShell * vShell * furLen * 0.3;`
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -140,13 +146,19 @@ transformed.y -= vShell * vShell * furLen * 0.55;`
         `#include <common>
 uniform vec3 furRoot;
 uniform vec3 furTip;
+uniform float furLift;
 varying float vShell;`
       )
       .replace(
         "#include <map_fragment>",
         `vec4 fur = texture2D(map, vMapUv);
 if (vShell > 0.0 && fur.a < vShell * 0.92 + 0.04) discard;
-diffuseColor.rgb = mix(furRoot, furTip, pow(vShell, 0.8)) * (0.55 + fur.rgb * 0.8);`
+diffuseColor.rgb = mix(furRoot, furTip, pow(vShell, 0.8)) * (0.5 + fur.rgb * 0.6);`
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * furLift;`
       );
   };
 
@@ -200,8 +212,8 @@ function furTexture(rand: () => number) {
       const i = (y * TEX + x) * 4;
       const t = tone * (0.85 + strand * 0.3);
       data[i] = Math.min(255, t * 255);
-      data[i + 1] = Math.min(255, t * 0.97 * 255);
-      data[i + 2] = Math.min(255, t * 0.9 * 255);
+      data[i + 1] = Math.min(255, t * 0.95 * 255);
+      data[i + 2] = Math.min(255, t * 0.86 * 255);
       data[i + 3] = Math.min(255, h * 255);
     }
   }

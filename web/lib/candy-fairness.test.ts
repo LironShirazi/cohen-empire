@@ -195,11 +195,34 @@ describe("עקומת הקושי", () => {
     }
   });
 
-  it("פתיחה קלה: בשלב 1 אין ברוקולי ואין כפולות, ומעוף מעל 2 שניות", () => {
+  it("פתיחה קלה: ב-20 השניות הראשונות אין ברוקולי ואין כפולות, ומעוף מעל 2 שניות", () => {
     const d = difficultyForLevel(1);
     assert.equal(d.badChance, 0);
     assert.equal(d.doubleChance, 0);
     assert.ok(d.flight >= 2);
+    assert.equal(difficultyForLevel(levelAt(19.9)).badChance, 0);
+  });
+
+  it("המהירות המלאה מגיעה אחרי שתי דקות — לא לפני 1:50 ולא אחרי 2:00", () => {
+    const top = (t: number) => {
+      const d = difficultyForLevel(levelAt(t));
+      return d.interval === DIFFICULTY.interval.min && d.flight === DIFFICULTY.flight.min;
+    };
+    assert.equal(top(110), false);
+    assert.equal(top(119.9), false);
+    assert.equal(top(120), true);
+    // התקרות של ה"רע" והכפולות — גם הן עד אז
+    const d = difficultyForLevel(levelAt(120));
+    assert.equal(d.badChance, DIFFICULTY.badChance.max);
+    assert.equal(d.doubleChance, DIFFICULTY.doubleChance.max);
+  });
+
+  it("התקדמות אחידה: אף מדרגה לא מקצרת את המרווח ביותר מ-10%", () => {
+    for (let l = 2; l <= 13; l++) {
+      const a = difficultyForLevel(l - 1).interval;
+      const b = difficultyForLevel(l).interval;
+      assert.ok(b / a >= 0.9, `level ${l}: ${a.toFixed(3)} → ${b.toFixed(3)}`);
+    }
   });
 
   it("מתחת לתקרת 8 נקודות לשנייה גם לשחקן מושלם", () => {
@@ -223,8 +246,14 @@ describe("עולמות וכובעים", () => {
     assert.deepEqual(hatsUnlockedBetween(90, 120).map((h) => h.id), ["party"]);
     assert.deepEqual(hatsUnlockedBetween(100, 120), []);
     assert.deepEqual(hatsUnlockedBetween(250, 700).map((h) => h.id), ["chef", "straw"]);
-    // הכובע של סבא — בין המגבעת לכתר
+    // הסומבררו — בין כובע הקש למגבעת
+    assert.deepEqual(hatsUnlockedBetween(700, 900).map((h) => h.id), ["sombrero"]);
+    assert.deepEqual(hatsUnlockedBetween(599, 1000).map((h) => h.id), ["straw", "sombrero", "fedora"]);
+    // הכובע מגיאורגיה — בין המגבעת לכתר
     assert.deepEqual(hatsUnlockedBetween(1400, 1600).map((h) => h.id), ["papakha"]);
+    assert.equal(HATS.find((h) => h.id === "papakha")?.name, "הכובע מגיאורגיה");
+    // הבורר בארבע עמודות — שתי שורות מלאות
+    assert.equal(HATS.length % 4, 0);
     assert.deepEqual(hatsUnlockedBetween(900, 2100).map((h) => h.id), ["fedora", "papakha", "crown"]);
   });
 

@@ -16,23 +16,24 @@
 /**
  * הקושי עולה **במדרגות**: שלב חדש כל `levelSeconds` שניות משחק, ובכל
  * שלב הזריקות תכופות ומהירות קצת יותר (כפל ב-`factor`) עד הרצפה (`min`).
- * שלב 1 רגוע בכוונה — הזריקה הראשונה נוחתת אחרי ~3.5 שניות, וכל סוכריה
- * עפה יותר משתי שניות.
+ * הרצפה של שניהם (המהירות המלאה) מגיעה בשלב 13 — **אחרי שתי דקות בדיוק**
+ * (12 מדרגות × 10 ש'). שלב 1 רגוע בכוונה — הזריקה הראשונה נוחתת אחרי
+ * ~3.5 שניות, כל סוכריה עפה יותר משתי שניות, ואין ברוקולי עד שנייה 20.
  */
 export const DIFFICULTY = {
-  levelSeconds: 15,
+  levelSeconds: 10,
   /** הזריקה הראשונה — שנייה של "להתמקם" */
   firstThrow: 1.0,
-  /** שניות בין זריקה לזריקה (±15% אקראי) */
-  interval: { start: 1.6, factor: 0.92, min: 0.55 },
-  /** שניות מעוף מהיד ועד הסל (±10% אקראי) */
-  flight: { start: 2.2, factor: 0.94, min: 1.0 },
+  /** שניות בין זריקה לזריקה (±15% אקראי). 1.6 × 0.914¹² < 0.55 — רצפה בשלב 13 */
+  interval: { start: 1.6, factor: 0.914, min: 0.55 },
+  /** שניות מעוף מהיד ועד הסל (±10% אקראי). 2.2 × 0.936¹² < 1.0 — רצפה בשלב 13 */
+  flight: { start: 2.2, factor: 0.936, min: 1.0 },
   /** כמה רחוק (מ') יכול היעד לקפוץ מהיעד הקודם */
-  reach: { start: 1.1, perLevel: 0.4 },
-  /** ברוקולי/פצצה — מהשלב השני, לאט */
-  badChance: { fromLevel: 2, start: 0.05, perLevel: 0.025, max: 0.2 },
-  /** זריקה כפולה (שתי סוכריות כמעט יחד) — מהשלב הרביעי */
-  doubleChance: { fromLevel: 4, start: 0.06, perLevel: 0.03, max: 0.3 },
+  reach: { start: 1.1, perLevel: 0.35 },
+  /** ברוקולי/פצצה — מהשלב השלישי (20 ש'), לאט; תקרה בשלב 9 */
+  badChance: { fromLevel: 3, start: 0.05, perLevel: 0.025, max: 0.2 },
+  /** זריקה כפולה (שתי סוכריות כמעט יחד) — מהשלב החמישי (40 ש'); תקרה בשלב 13 */
+  doubleChance: { fromLevel: 5, start: 0.06, perLevel: 0.03, max: 0.3 },
   goldChance: 0.08,
 } as const;
 
@@ -77,9 +78,9 @@ export const LIVES = { start: 3, max: 5 } as const;
  */
 export const RARE = {
   heart: { chance: 0.03, fromLevel: 2 },
-  slow: { chance: 0.02, fromLevel: 4 },
-  /** מתוך הזריקות ה"רעות" — כמה מהן פצצה במקום ברוקולי */
-  bombShare: { fromLevel: 5, share: 0.35 },
+  slow: { chance: 0.02, fromLevel: 5 },
+  /** מתוך הזריקות ה"רעות" — כמה מהן פצצה במקום ברוקולי (מ-60 ש') */
+  bombShare: { fromLevel: 7, share: 0.35 },
 } as const;
 
 /** שעון ההאטה: כל העולם (זריקות ומעוף) רץ בקצב הזה, הסל לא */
@@ -138,7 +139,7 @@ export function worldAt(caught: number) {
 
 // ── כובעים ────────────────────────────────────────────────────────
 
-export type HatId = "kippah" | "party" | "chef" | "straw" | "fedora" | "papakha" | "crown";
+export type HatId = "kippah" | "party" | "chef" | "straw" | "sombrero" | "fedora" | "papakha" | "crown";
 
 /**
  * נפתחים לפי **סך הנקודות** בכל המשחקים של השחקן (לוח השיאים למחובר,
@@ -149,9 +150,10 @@ export const HATS: { id: HatId; name: string; at: number }[] = [
   { id: "party", name: "כובע מסיבה", at: 100 },
   { id: "chef", name: "כובע שף", at: 300 },
   { id: "straw", name: "כובע קש", at: 600 },
+  { id: "sombrero", name: "סומבררו", at: 800 },
   { id: "fedora", name: "מגבעת", at: 1000 },
   // הפפאחה של סבא האמיתי — מהתמונה המשפחתית
-  { id: "papakha", name: "הכובע של סבא", at: 1500 },
+  { id: "papakha", name: "הכובע מגיאורגיה", at: 1500 },
   { id: "crown", name: "כתר", at: 2000 },
 ];
 

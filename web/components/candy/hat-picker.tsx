@@ -30,7 +30,7 @@ export function HatPicker({
           צברתם <b className="text-white">{total}</b> נקודות
         </span>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="mt-2 grid grid-cols-4 gap-1.5">
         {HATS.map((h) => {
           const open = isHatUnlocked(h.id, total);
           const on = open && selected === h.id;
@@ -42,7 +42,7 @@ export function HatPicker({
               onClick={() => onSelect(h.id)}
               aria-pressed={on}
               aria-label={open ? h.name : `${h.name} — נפתח ב-${h.at} נקודות`}
-              className={`relative flex min-h-[92px] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 py-2 text-[13px] font-bold transition-colors disabled:cursor-default ${
+              className={`relative flex min-h-[96px] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 px-0.5 py-2 text-[12px] font-bold transition-colors disabled:cursor-default ${
                 on
                   ? "border-yellow bg-yellow/15 text-white"
                   : open
@@ -51,9 +51,9 @@ export function HatPicker({
               }`}
             >
               <span className={open ? "" : "opacity-35 grayscale"}>
-                <HatIcon id={h.id} size={40} />
+                <HatIcon id={h.id} size={38} />
               </span>
-              <span className="leading-tight">{h.name}</span>
+              <span className="text-balance leading-tight">{h.name}</span>
               {!open ? (
                 <span className="flex items-center gap-0.5 text-[11px] font-normal tabular-nums">
                   <Icon name="lock" size={12} />
