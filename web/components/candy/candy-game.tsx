@@ -297,6 +297,7 @@ export default function CandyGame({
           onHud={onHud}
           onOver={onOver}
           onGrandpa={onGrandpa}
+          grandpaLoading={!grandpaReady}
         />
       </Canvas>
 
