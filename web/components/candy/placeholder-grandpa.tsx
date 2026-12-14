@@ -9,6 +9,8 @@ import {
   type GrandpaHandle,
 } from "./grandpa-config";
 import { WINDUP } from "@/lib/candy-engine";
+import type { HatId } from "@/lib/candy-config";
+import { HatModel } from "./hats";
 
 /**
  * סבא מפרימיטיבים — עד שיגיע ה-.glb האמיתי (grandpa-config.ts).
@@ -33,7 +35,10 @@ const C = {
   bagTop: "#ffd400",
 };
 
-export function PlaceholderGrandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
+/** רדיוס הראש של הדמות המצוירת — הכובעים (hats.tsx) בנויים ביחידות שלו */
+const HEAD_R = 0.23;
+
+export function PlaceholderGrandpa({ ref, hat = "kippah" }: { ref?: Ref<GrandpaHandle>; hat?: HatId }) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
@@ -237,13 +242,21 @@ export function PlaceholderGrandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
           <mesh material={mats.glasses} position={[0, 0.06, 0.225]} rotation={[0, 0, Math.PI / 2]}>
             <cylinderGeometry args={[0.008, 0.008, 0.06, 4]} />
           </mesh>
-          {/* כובע טמבל */}
-          <mesh material={mats.hat} position={[0, 0.17, 0]}>
-            <coneGeometry args={[0.27, 0.32, 16, 1, true]} />
-          </mesh>
-          <mesh material={mats.hat} position={[0, 0.31, 0]}>
-            <sphereGeometry args={[0.045, 8, 6]} />
-          </mesh>
+          {/* כובע טמבל — "הכיפה" של הדמות המצוירת; כובע שנבחר מחליף אותו */}
+          {hat === "kippah" ? (
+            <>
+              <mesh material={mats.hat} position={[0, 0.17, 0]}>
+                <coneGeometry args={[0.27, 0.32, 16, 1, true]} />
+              </mesh>
+              <mesh material={mats.hat} position={[0, 0.31, 0]}>
+                <sphereGeometry args={[0.045, 8, 6]} />
+              </mesh>
+            </>
+          ) : (
+            <group position={[0, HEAD_R, 0]} scale={HEAD_R}>
+              <HatModel id={hat} />
+            </group>
+          )}
         </group>
       </group>
     </group>

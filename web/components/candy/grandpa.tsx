@@ -3,6 +3,7 @@
 import { Component, Suspense, useEffect, useState, type ReactNode, type Ref } from "react";
 import { GltfGrandpa } from "./gltf-grandpa";
 import { PlaceholderGrandpa } from "./placeholder-grandpa";
+import type { HatId } from "@/lib/candy-config";
 import {
   GRANDPA_ANIMATIONS_URL,
   GRANDPA_MODEL_URL,
@@ -14,9 +15,9 @@ import {
  * אחרת (או אם הטעינה נכשלה) — הדמות מפרימיטיבים. ההחלפה לא דורשת
  * שינוי קוד: docs/candy-game.md.
  */
-export function Grandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
+export function Grandpa({ ref, hat = "kippah" }: { ref?: Ref<GrandpaHandle>; hat?: HatId }) {
   const files = useModelFiles();
-  const placeholder = <PlaceholderGrandpa ref={ref} />;
+  const placeholder = <PlaceholderGrandpa ref={ref} hat={hat} />;
 
   if (!files?.model) return placeholder;
 
@@ -25,6 +26,7 @@ export function Grandpa({ ref }: { ref?: Ref<GrandpaHandle> }) {
       <Suspense fallback={placeholder}>
         <GltfGrandpa
           ref={ref}
+          hat={hat}
           modelUrl={GRANDPA_MODEL_URL}
           animationsUrl={files.animations ? GRANDPA_ANIMATIONS_URL : undefined}
         />

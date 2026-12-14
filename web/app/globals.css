@@ -786,9 +786,45 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     transform: scale(1.25);
   }
 }
+/* מעבר עולם במשחק הסוכריות: הבזק לבן קצר, והתפאורה מתחלפת בשיא שלו */
+.candy-flash {
+  animation: candy-flash 0.75s ease-in-out forwards;
+}
+@keyframes candy-flash {
+  0% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* כובע חדש: קופץ פנימה ומתנדנד */
+.candy-unlock {
+  animation: candy-unlock 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes candy-unlock {
+  0% {
+    transform: scale(0.2) rotate(-25deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .candy-arrow-nudge,
-  .candy-pop {
+  .candy-pop,
+  .candy-unlock {
     animation: none;
+  }
+  .candy-flash {
+    animation-duration: 0.3s;
   }
 }
