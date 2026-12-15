@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { WORLDS, type WorldId } from "@/lib/candy-config";
 
@@ -8,29 +9,173 @@ import { WORLDS, type WorldId } from "@/lib/candy-config";
  * העולמות של המשחק (בסגנון Icy Tower: עולם חדש כל `WORLD_EVERY` סוכריות).
  *
  * כולם פרימיטיבים בלבד — בלי טקסטורות להוריד. השלטים והדגלים מצוירים
- * על canvas. רק העולם הנוכחי מורכב, כך שמספר קריאות הציור לא גדל.
+ * על canvas. רק העולם הנוכחי מורכב (חוץ מ-~1.2 ש׳ של מעבר), כך שמספר קריאות הציור לא גדל.
  * הקרקע והשביל באותו מקום בכל העולמות: המשחק עצמו לא זז, רק התפאורה.
  * השמיים הם רקע CSS מאחורי הקנבס (`WORLDS[].sky`, candy-game.tsx).
+ * במעבר מורכבים לרגע שני עולמות: הישן דוהה ואז החדש עולה (`Fade`),
+ * וצבע הקרקע זורם ביניהם — בלי הבזק, בלי קפיצת מצלמה.
  */
 export function WorldBackdrop({ index }: { index: number }) {
-  const w = WORLDS[index] ?? WORLDS[0];
+  // הקרקע והשביל: רשת אחת לכל המשחק, והצבע זורם לעולם החדש (`lerpTo`).
+  // שני מישורים חופפים היו מהבהבים (z-fighting) בזמן המעבר.
+  const [ground] = useState(() => new THREE.MeshLambertMaterial({ color: worldOf(index).ground }));
+  const [path] = useState(() => new THREE.MeshLambertMaterial({ color: PATH[worldOf(index).id] }));
+  // עולם קודם שעוד נעלם — "התאמת state לשינוי prop" בזמן רינדור, בלי effect
+  const [shown, setShown] = useState({ cur: index, prev: null as number | null, key: 0 });
+  if (shown.cur !== index) setShown({ cur: index, prev: shown.cur, key: shown.key + 1 });
+  const [timing] = useState(transitionTiming);
+
+  useFrame((_, dt) => {
+    const w = worldOf(shown.cur);
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) / timing.colorTau);
+    lerpTo(ground, w.ground, k);
+    lerpTo(path, PATH[w.id], k);
+  });
+
+  const onGone = useCallback(
+    (key: number) => setShown((s) => (s.key === key ? { ...s, prev: null } : s)),
+    []
+  );
+
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -4]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -4]} material={ground}>
         <planeGeometry args={[40, 30]} />
-        <meshLambertMaterial color={w.ground} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, -1.5]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, -1.5]} material={path}>
         <planeGeometry args={[1.6, 8]} />
-        <meshLambertMaterial color={PATH[w.id]} />
       </mesh>
-      {w.id === "home" ? <Home /> : null}
-      {w.id === "shul" ? <Shul /> : null}
-      {w.id === "grocery" ? <Grocery /> : null}
-      {w.id === "field" ? <Field /> : null}
-      {w.id === "barn" ? <Barn /> : null}
+      {shown.prev !== null ? (
+        <Fade key={`out-${shown.key}`} mode="out" timing={timing} onDone={() => onGone(shown.key)}>
+          <Props index={shown.prev} />
+        </Fade>
+      ) : null}
+      <Fade key={`in-${shown.key}`} mode={shown.key === 0 ? "still" : "in"} timing={timing}>
+        <Props index={shown.cur} />
+      </Fade>
     </group>
   );
+}
+
+function worldOf(index: number) {
+  return WORLDS[index] ?? WORLDS[0];
+}
+
+function Props({ index }: { index: number }) {
+  const id = worldOf(index).id;
+  if (id === "home") return <Home />;
+  if (id === "shul") return <Shul />;
+  if (id === "grocery") return <Grocery />;
+  if (id === "field") return <Field />;
+  return <Barn />;
+}
+
+/**
+ * מעבר עולם (שניות): התפאורה הישנה דוהה, ואז החדשה עולה — **ברצף ולא
+ * יחד**, כי שני בניינים חצי-שקופים זה מול זה נראים כמו כתם. הצבע של
+ * הקרקע והשמיים (CSS, candy-game.tsx) זורם לאורך כל המעבר.
+ * ב-`prefers-reduced-motion` אותו דבר, רק קצר.
+ */
+export const WORLD_FADE = { outEnd: 0.55, inStart: 0.45, inEnd: 1.25, colorTau: 0.3 };
+
+function transitionTiming() {
+  const reduce =
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const f = reduce ? 0.4 : 1;
+  return {
+    outEnd: WORLD_FADE.outEnd * f,
+    inStart: WORLD_FADE.inStart * f,
+    inEnd: WORLD_FADE.inEnd * f,
+    colorTau: WORLD_FADE.colorTau * f,
+  };
+}
+
+type Timing = ReturnType<typeof transitionTiming>;
+
+const TARGET = new THREE.Color();
+// מחוץ לרכיב: ה-React Compiler (lint) אוסר לשנות בתוך הרכיב ערך מ-useState
+function lerpTo(m: THREE.MeshLambertMaterial, hex: string, k: number) {
+  m.color.lerp(TARGET.set(hex), k);
+}
+
+type FadeMat = { m: THREE.Material; opacity: number; transparent: boolean };
+
+/**
+ * עמעום של קבוצת רשתות שלמה דרך `opacity` של החומרים — בלי post-processing
+ * ובלי שכבת מסך, כך שהסוכריות וסבא לא מושפעים כלל. בזמן המעבר החומרים
+ * שקופים; בסוף הכניסה הם חוזרים בדיוק למה שהיו (אטומים).
+ */
+function Fade({
+  mode,
+  timing,
+  onDone,
+  children,
+}: {
+  mode: "in" | "out" | "still";
+  timing: Timing;
+  onDone?: () => void;
+  children: React.ReactNode;
+}) {
+  const group = useRef<THREE.Group>(null);
+  const state = useRef<{ t: number; mats: FadeMat[] | null; done: boolean }>({
+    t: 0,
+    mats: null,
+    done: mode === "still",
+  });
+  useFrame((_, dt) => {
+    const s = state.current;
+    const g = group.current;
+    if (s.done || !g) return;
+    s.t += Math.min(dt, 0.1);
+    const a =
+      mode === "out"
+        ? 1 - smooth(s.t / timing.outEnd)
+        : smooth((s.t - timing.inStart) / (timing.inEnd - timing.inStart));
+    if (!s.mats) s.mats = collectMaterials(g);
+    applyFade(g, s.mats, a);
+    const finished = mode === "out" ? a <= 0 : a >= 1;
+    if (finished) {
+      s.done = true;
+      if (mode === "in") restore(s.mats);
+      onDone?.();
+    }
+  });
+  return <group ref={group}>{children}</group>;
+}
+
+function smooth(x: number) {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+}
+
+function collectMaterials(g: THREE.Object3D): FadeMat[] {
+  const out: FadeMat[] = [];
+  const seen = new Set<THREE.Material>();
+  g.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    if (!m) return;
+    for (const mat of Array.isArray(m) ? m : [m]) {
+      if (seen.has(mat)) continue;
+      seen.add(mat);
+      out.push({ m: mat, opacity: mat.opacity, transparent: mat.transparent });
+      mat.transparent = true;
+      mat.needsUpdate = true;
+    }
+  });
+  return out;
+}
+
+function applyFade(g: THREE.Object3D, mats: FadeMat[], a: number) {
+  g.visible = a > 0.001;
+  for (const f of mats) f.m.opacity = f.opacity * a;
+}
+
+function restore(mats: FadeMat[]) {
+  for (const f of mats) {
+    f.m.opacity = f.opacity;
+    f.m.transparent = f.transparent;
+    f.m.needsUpdate = true;
+  }
 }
 
 const PATH: Record<WorldId, string> = {
@@ -179,8 +324,8 @@ const BLUE = "#0038b8";
 
 /**
  * שלט הכתובת — אריח קרמיקה קטן ליד הדלת, כמו בבתים בארץ.
- * "בית הגדי" ו-"77" מצוירים **בשתי קריאות נפרדות**: המספר בקצה השמאלי,
- * כמו שנקרא "בית הגדי 77" מימין לשמאל, בלי לסמוך על `ctx.direction`
+ * "בית הגדי" ו-"71" מצוירים **בשתי קריאות נפרדות**: המספר בקצה השמאלי,
+ * כמו שנקרא "בית הגדי 71" מימין לשמאל, בלי לסמוך על `ctx.direction`
  * (תמיכה חלקית בספארי ישן). הפונט של מערכת העיצוב מגיע מ-next/font
  * בשם מוצפן, ולכן נקרא מ-`--font-secular` ומצויר מחדש כשהוא נטען.
  */
@@ -204,7 +349,7 @@ function usePlaqueTexture() {
     // רק המשפחה הראשונה: ה-"Fallback" של next/font הוא local() שנכשל
     // במכשיר בלי הפונט — ואז הבטחה על כל הרשימה נדחית
     document.fonts
-      ?.load(`64px ${family.split(",")[0]}`, "בית הגדי 77")
+      ?.load(`64px ${family.split(",")[0]}`, "בית הגדי 71")
       .catch(() => {})
       .then(paint);
     return () => {
@@ -254,8 +399,8 @@ function drawPlaque(c: HTMLCanvasElement, family: string) {
   x.fillStyle = BLUE;
   x.textBaseline = "middle";
   x.font = `96px ${family}`;
-  // המספר משמאל, השם מימין — "בית הגדי 77" בקריאה מימין לשמאל
-  const num = "77";
+  // המספר משמאל, השם מימין — "בית הגדי 71" בקריאה מימין לשמאל
+  const num = "71";
   const gap = 24;
   const numW = x.measureText(num).width;
   const nameW = x.measureText("בית הגדי").width;
