@@ -38,9 +38,9 @@ export const POINTS: Record<CandyKind, number> = {
   heart: 0,
   slow: 0,
 };
-/** ניקוד של פריט שנתפס — סוכריה רגילה של סבתא שווה `GRANDMA.candyPoints` */
+/** ניקוד של פריט שנתפס — הפריט הרגיל של סבתא (מקרוד) שווה `GRANDMA.makroudPoints` */
 export function pointsFor(kind: CandyKind, byGrandma: boolean) {
-  return byGrandma && kind === "candy" ? GRANDMA.candyPoints : POINTS[kind];
+  return byGrandma && kind === "candy" ? GRANDMA.makroudPoints : POINTS[kind];
 }
 export const START_LIVES = LIVES.start;
 export const MAX_LIVES = LIVES.max;

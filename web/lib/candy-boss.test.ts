@@ -192,8 +192,8 @@ describe("סבתא — הוגנות עם שני זורקים", () => {
 
   it("מתחת לתקרת 8 נקודות לשנייה גם כשסבתא זורקת (סוכריה שלה שווה יותר)", () => {
     const d = difficultyForLevel(99);
-    // חצי מהזריקות שלה: סוכריה רגילה ב-candyPoints במקום 1
-    const avgCandy = (1 + GRANDMA.candyPoints) / 2;
+    // חצי מהזריקות שלה: מקרוד ב-makroudPoints במקום 1
+    const avgCandy = (1 + GRANDMA.makroudPoints) / 2;
     const perThrow = (1 + d.doubleChance) * ((1 - d.goldChance) * avgCandy + 3 * d.goldChance);
     const rate = perThrow / (d.interval * 0.85 * GRANDMA.intervalFactor);
     assert.ok(rate < 8, `rate ${rate.toFixed(2)}`);

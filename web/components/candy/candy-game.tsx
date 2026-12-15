@@ -326,7 +326,7 @@ export default function CandyGame({
             <span className="mt-1 rounded-full bg-surface/80 px-2.5 text-xs font-bold text-ink">
               שלב {hud.level}
             </span>
-            {/* סוכריה של סבתא — "+2" קטן שעולה ונעלם ליד הניקוד */}
+            {/* מקרוד של סבתא — "+2" קטן שעולה ונעלם ליד הניקוד */}
             {hud.bonus > 0 && phase === "playing" ? (
               <span
                 key={hud.bonus}
@@ -334,7 +334,7 @@ export default function CandyGame({
                 dir="ltr"
                 aria-hidden
               >
-                +{GRANDMA.candyPoints}
+                +{GRANDMA.makroudPoints}
               </span>
             ) : null}
           </div>

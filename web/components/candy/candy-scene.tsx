@@ -49,6 +49,7 @@ import {
 } from "@/lib/candy-boss";
 import { Grandma } from "./grandma";
 import { Grandpa, type GrandpaStatus } from "./grandpa";
+import { makroudGeometry, makroudMaterials } from "./makroud";
 import type { GrandpaHandle } from "./grandpa-config";
 import { WorldBackdrop } from "./worlds";
 
@@ -74,7 +75,7 @@ export type Hud = {
   slow: boolean;
   /** סבתא על המסך (נכנסת או זורקת) — בשביל הטוסט «סבתא הצטרפה!» */
   grandma: boolean;
-  /** מונה הסוכריות של סבתא שנתפסו — בשביל ה-"+2" הקטן */
+  /** מונה המקרודים של סבתא שנתפסו — בשביל ה-"+2" הקטן */
   bonus: number;
 };
 
@@ -94,6 +95,8 @@ export type GameResult = { score: number; caught: number; durationMs: number };
 export type InputState = { pointerX: number | null; left: boolean; right: boolean };
 
 const MAX_CANDIES = 40;
+/** המקרודים של סבתא — הפריט הרגיל שלה (סוג "candy" שהיא זרקה) */
+const MAX_MAKROUD = 16;
 const MAX_BAD = 12;
 const MAX_RARE = 4;
 /** הפרש בין שתי הזריקות בזריקה כפולה (שניות) */
@@ -112,7 +115,7 @@ type Item = {
   /** זמן הנחיתה במישור הסל, בשעון הסימולציה — בשביל מתכנן ההוגנות */
   landAt: number;
   color: THREE.Color;
-  /** מי זרק — סוכריה של סבתא שווה יותר (`pointsFor`) */
+  /** מי זרק — הפריט הרגיל של סבתא הוא מקרוד, ושווה יותר (`pointsFor`) */
   by: Thrower;
   /** הוכרע במישור התפיסה (נתפס/פוספס) */
   resolved: boolean;
@@ -142,7 +145,7 @@ type Game = {
   bounce: number;
   /** סבתא — מתי מגיעה/זורקת/הולכת (שעון הסימולציה, lib/candy-boss.ts) */
   boss: Boss;
-  /** סוכריות של סבתא שנתפסו (ל-HUD) */
+  /** מקרודים של סבתא שנתפסו (ל-HUD) */
   bonus: number;
   /**
    * מה רואים ממנה — בזמן **אמיתי** (draw), כדי שהכניסה והיציאה ייראו
@@ -212,6 +215,7 @@ export function CandyScene({
   const grandmaReady = useRef(false);
   const basket = useRef<THREE.Group>(null);
   const candyMesh = useRef<THREE.InstancedMesh>(null);
+  const makroudMesh = useRef<THREE.InstancedMesh>(null);
   const badMesh = useRef<THREE.InstancedMesh>(null);
   const bombMesh = useRef<THREE.InstancedMesh>(null);
   const heartMesh = useRef<THREE.InstancedMesh>(null);
@@ -245,6 +249,7 @@ export function CandyScene({
   const geo = useMemo(
     () => ({
       candy: candyGeometry(),
+      makroud: makroudGeometry(),
       bad: broccoliGeometry(),
       bomb: bombGeometry(),
       heart: heartGeometry(),
@@ -255,6 +260,7 @@ export function CandyScene({
   const mats = useMemo(
     () => ({
       candy: new THREE.MeshLambertMaterial({ color: "#ffffff" }),
+      makroud: makroudMaterials(),
       bad: new THREE.MeshLambertMaterial({ vertexColors: true }),
       rare: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#202020" }),
       gold: new THREE.MeshStandardMaterial({
@@ -279,7 +285,9 @@ export function CandyScene({
 
   // מתכת בלי סביבה להשתקף בה יוצאת חומה-כהה. סביבה קטנה לחומר הזהב
   // בלבד (לא scene.environment — זה היה משנה גם את סבא ואת החצר)
-  useEffect(() => attachShine(gl, mats.gold), [gl, mats.gold]);
+  useEffect(() => attachShine(gl, mats.gold, 1.6), [gl, mats.gold]);
+  // הברק הלח של ממרח התמרים — אותה סביבה, חלשה (הבצק מחוספס ולא מושפע)
+  useEffect(() => attachShine(gl, mats.makroud[0], 0.08), [gl, mats.makroud]);
 
   const tmp = useMemo(
     () => ({ p: { x: 0, y: 0, z: 0 }, o: new THREE.Object3D() }),
@@ -312,6 +320,7 @@ export function CandyScene({
       basket.current,
       {
         candy: candyMesh.current,
+        makroud: makroudMesh.current,
         bad: badMesh.current,
         bomb: bombMesh.current,
         heart: heartMesh.current,
@@ -368,6 +377,11 @@ export function CandyScene({
       </group>
 
       <instancedMesh ref={candyMesh} args={[geo.candy, mats.candy, MAX_CANDIES]} frustumCulled={false} />
+      <instancedMesh
+        ref={makroudMesh}
+        args={[geo.makroud, mats.makroud, MAX_MAKROUD]}
+        frustumCulled={false}
+      />
       <instancedMesh ref={badMesh} args={[geo.bad, mats.bad, MAX_BAD]} frustumCulled={false} />
       <instancedMesh ref={bombMesh} args={[geo.bomb, mats.bad, MAX_RARE]} frustumCulled={false} />
       <instancedMesh ref={heartMesh} args={[geo.heart, mats.rare, MAX_RARE]} frustumCulled={false} />
@@ -384,7 +398,7 @@ export function CandyScene({
 }
 
 type Meshes = Record<
-  "candy" | "bad" | "bomb" | "heart" | "slow" | "gold" | "halo",
+  "candy" | "makroud" | "bad" | "bomb" | "heart" | "slow" | "gold" | "halo",
   THREE.InstancedMesh | null
 >;
 
@@ -510,9 +524,9 @@ function tick(
     if (hand?.releasePoint?.(from)) p.th.from = from;
     else if (p.by === "grandma") p.th.from = GRANDMA_FALLBACK_RELEASE;
     const color =
-      p.th.kind === "candy"
+      p.th.kind === "candy" && p.by !== "grandma"
         ? new THREE.Color(CANDY_COLORS[Math.floor(Math.random() * CANDY_COLORS.length)])
-        : WHITE; // לשאר יש חומר/צבעים משלהם
+        : WHITE; // לשאר (ולמקרוד) יש חומר/צבעים משלהם
     g.items.push({
       kind: p.th.kind,
       th: p.th,
@@ -631,13 +645,27 @@ function draw(
     basket.scale.set(s, 2 - s, s);
   }
 
-  const n = { candy: 0, bad: 0, bomb: 0, heart: 0, slow: 0, gold: 0 };
-  const cap = { candy: MAX_CANDIES, bad: MAX_BAD, bomb: MAX_RARE, heart: MAX_RARE, slow: MAX_RARE, gold: MAX_GOLD };
+  const n = { candy: 0, makroud: 0, bad: 0, bomb: 0, heart: 0, slow: 0, gold: 0 };
+  const cap = {
+    candy: MAX_CANDIES,
+    makroud: MAX_MAKROUD,
+    bad: MAX_BAD,
+    bomb: MAX_RARE,
+    heart: MAX_RARE,
+    slow: MAX_RARE,
+    gold: MAX_GOLD,
+  };
   const o = tmp.o;
   for (const it of g.items) {
     pathAt(it.th, it.age / it.th.flight, tmp.p);
     o.position.set(tmp.p.x, tmp.p.y, tmp.p.z);
-    if (it.kind === "heart" || it.kind === "slow") {
+    // הפריט הרגיל של סבתא הוא מקרוד — אותו מסלול, אותו ניקוד, רק הצורה
+    const k = it.kind === "candy" && it.by === "grandma" ? "makroud" : it.kind;
+    if (k === "makroud") {
+      // מסתובב במישור של פני החתך ומתנדנד מעט — הספירלה פונה לשחקן כמעט תמיד
+      o.rotation.set(-0.3 + Math.sin(it.age * 3.1) * 0.4, Math.sin(it.age * 2.3) * 0.5, it.age * it.th.spin * 0.5);
+      o.scale.setScalar(1);
+    } else if (it.kind === "heart" || it.kind === "slow") {
       // לב ושעון פונים למצלמה ומתנדנדים — שיהיה ברור מה הם
       o.rotation.set(0, Math.sin(it.age * 4) * 0.5, Math.sin(it.age * 3) * 0.15);
       o.scale.setScalar(1 + Math.sin(it.age * 10) * 0.08);
@@ -646,7 +674,6 @@ function draw(
       o.scale.setScalar(it.kind === "gold" ? GOLD_SCALE : 1);
     }
     o.updateMatrix();
-    const k = it.kind === "candy" ? "candy" : it.kind;
     if (n[k] >= cap[k]) continue;
     if (k === "gold") {
       m.gold?.setMatrixAt(n.gold, o.matrix);
@@ -663,7 +690,7 @@ function draw(
     }
     n[k]++;
   }
-  for (const k of ["candy", "bad", "bomb", "heart", "slow", "gold"] as const) {
+  for (const k of ["candy", "makroud", "bad", "bomb", "heart", "slow", "gold"] as const) {
     const mesh = m[k];
     if (!mesh) continue;
     mesh.count = n[k];
@@ -718,13 +745,13 @@ function easeOutBack(u: number) {
   return 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2;
 }
 
-/** סביבה קטנה להשתקפות של מתכת. מחוץ לרכיב — היא משנה את החומר במקום */
-function attachShine(gl: THREE.WebGLRenderer, mat: THREE.MeshStandardMaterial) {
+/** סביבה קטנה להשתקפות של מתכת (וברק הממרח במקרוד). מחוץ לרכיב — היא משנה את החומר במקום */
+function attachShine(gl: THREE.WebGLRenderer, mat: THREE.MeshStandardMaterial, intensity: number) {
   const pmrem = new THREE.PMREMGenerator(gl);
   const room = new RoomEnvironment();
   const env = pmrem.fromScene(room, 0.04).texture;
   mat.envMap = env;
-  mat.envMapIntensity = 1.6;
+  mat.envMapIntensity = intensity;
   mat.needsUpdate = true;
   room.dispose();
   pmrem.dispose();
