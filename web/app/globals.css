@@ -804,19 +804,81 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     opacity: 0;
   }
 }
-/* מעבר עולם במשחק הסוכריות: הבזק לבן קצר, והתפאורה מתחלפת בשיא שלו */
-.candy-flash {
-  animation: candy-flash 0.75s ease-in-out forwards;
+/* מעבר עולם במשחק הסוכריות: השמיים הקודמים דוהים מעל החדשים (בלי הבזק).
+   המשך מגיע inline (SKY_FADE_MS), והתפאורה דוהה במקביל בתוך הקנבס */
+.candy-sky-out {
+  animation: candy-sky-out 1.3s ease-in-out forwards;
 }
-@keyframes candy-flash {
-  0% {
+@keyframes candy-sky-out {
+  to {
     opacity: 0;
   }
-  40% {
-    opacity: 0.9;
+}
+/* תווית קטנה (שם העולם, טוסט): נכנסת, מחכה ויוצאת בדהייה — כל החיים
+   שלה באנימציה אחת, והמשך מגיע inline כדי להתאים לטיימר */
+.candy-note {
+  animation: candy-note 2s ease-out both;
+}
+@keyframes candy-note {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  14%,
+  80% {
+    opacity: 1;
+    transform: translateY(0);
   }
   100% {
     opacity: 0;
+    transform: translateY(0);
+  }
+}
+.candy-soft-in {
+  animation: candy-fade-in 0.35s ease-out both;
+}
+@keyframes candy-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* מסכי פתיחה/הפסקה/סיום: הרקע מתעמעם בהדרגה והכרטיס צף מעט למעלה */
+.candy-overlay {
+  animation: candy-fade-in 0.32s ease-out both;
+}
+.candy-overlay > .candy-card {
+  animation: candy-card-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes candy-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+.candy-overlay-out {
+  animation: candy-fade-out 0.24s ease-in forwards;
+}
+.candy-overlay-out > .candy-card {
+  animation: candy-card-out 0.24s ease-in forwards;
+}
+@keyframes candy-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes candy-note-still {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  85% {
+    opacity: 1;
+  }
+}
+@keyframes candy-card-out {
+  to {
+    transform: translateY(8px) scale(0.985);
   }
 }
 /* כובע חדש: קופץ פנימה ומתנדנד */
@@ -845,7 +907,17 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   .candy-bonus {
     animation-duration: 0.01s;
   }
-  .candy-flash {
-    animation-duration: 0.3s;
+  /* בלי תזוזה — רק דהייה, וקצרה יותר */
+  .candy-sky-out {
+    animation-duration: 0.5s !important;
+  }
+  .candy-note {
+    animation-name: candy-note-still;
+  }
+  .candy-overlay > .candy-card {
+    animation: candy-fade-in 0.2s ease-out both;
+  }
+  .candy-overlay-out > .candy-card {
+    animation: none;
   }
 }
