@@ -82,8 +82,8 @@ function useAnimationsFile() {
   return found;
 }
 
-class GlbErrorBoundary extends Component<
-  { fallback: ReactNode; children: ReactNode; onError: () => void },
+export class GlbErrorBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode; onError: () => void; label?: string },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -91,7 +91,7 @@ class GlbErrorBoundary extends Component<
     return { failed: true };
   }
   componentDidCatch(error: unknown) {
-    console.error("grandpa.glb failed to load — using the placeholder", error);
+    console.error(this.props.label ?? "grandpa.glb failed to load — using the placeholder", error);
     this.props.onError();
   }
   render() {

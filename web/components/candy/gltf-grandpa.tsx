@@ -32,7 +32,7 @@ const FADE_THROW = 0.12;
 if (typeof window !== "undefined") useGLTF.preload(GRANDPA_MODEL_URL, false, true);
 
 /**
- * סבא האמיתי מ-.glb (Rodin / Tripo / Meshy). נטען רק כשהקובץ קיים —
+ * סבא (או סבתא — grandma.tsx) האמיתי מ-.glb (Rodin / Tripo / Meshy). נטען רק כשהקובץ קיים —
  * ההחלטה ב-`Grandpa` (grandpa.tsx). מגדיר את אותו `play()` כמו הדמות
  * המצוירת, כך שהמשחק לא יודע מי עומד שם.
  *
@@ -47,12 +47,15 @@ export function GltfGrandpa({
   modelUrl,
   animationsUrl,
   hat = "kippah",
+  height = GRANDPA_HEIGHT,
   ref,
   onReady,
 }: {
   modelUrl: string;
   animationsUrl?: string;
   hat?: HatId;
+  /** הגובה בעולם — הדגם מנורמל אליו (סבתא נמוכה מסבא) */
+  height?: number;
   ref?: Ref<GrandpaHandle>;
   /** נקרא אחרי שהדגם נטען והורכב — רק אז "מתחילים" נפתח */
   onReady?: () => void;
@@ -82,7 +85,7 @@ export function GltfGrandpa({
   const group = useRef<THREE.Group>(null);
   const { actions, mixer } = useAnimations(clips, group);
 
-  const fit = useMemo(() => fitOf(model.scene), [model.scene]);
+  const fit = useMemo(() => fitOf(model.scene, height), [model.scene, height]);
 
   // הגבול של SkinnedMesh מחושב פעם אחת בתנוחת המנוחה — בקפיצת השמחה
   // הוא כבר לא נכון, ו-frustum culling היה מעלים את סבא בקצה המסך
@@ -733,13 +736,13 @@ const fits = new WeakMap<THREE.Object3D, Fit>();
  * הגבול של SkinnedMesh (precise) מחושב מהעצמות, ובטעינה הטריה המטריצות
  * שלהן עוד לא חושבו.
  */
-function fitOf(scene: THREE.Object3D): Fit {
+function fitOf(scene: THREE.Object3D, height: number): Fit {
   const cached = fits.get(scene);
   if (cached) return cached;
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene, true);
   const size = box.getSize(new THREE.Vector3());
-  const s = size.y > 0 ? GRANDPA_HEIGHT / size.y : 1;
+  const s = size.y > 0 ? height / size.y : 1;
   const center = box.getCenter(new THREE.Vector3());
   const fit = { s, x: -center.x * s, y: -box.min.y * s, z: -center.z * s };
   fits.set(scene, fit);

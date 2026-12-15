@@ -12,6 +12,7 @@
 
 import {
   CATCH_HALF_WIDTH,
+  GRANDMA,
   LIVES,
   RARE,
   difficultyForLevel,
@@ -37,6 +38,10 @@ export const POINTS: Record<CandyKind, number> = {
   heart: 0,
   slow: 0,
 };
+/** ניקוד של פריט שנתפס — הפריט הרגיל של סבתא (מקרוד) שווה `GRANDMA.makroudPoints` */
+export function pointsFor(kind: CandyKind, byGrandma: boolean) {
+  return byGrandma && kind === "candy" ? GRANDMA.makroudPoints : POINTS[kind];
+}
 export const START_LIVES = LIVES.start;
 export const MAX_LIVES = LIVES.max;
 
@@ -52,6 +57,13 @@ export function roleOf(kind: CandyKind): LandingRole | null {
 export const GRANDPA_POS = { x: 0, y: 0, z: -4.2 } as const;
 /** סבא מוגדל מעט מעבר לגובה אמיתי — מרחוק בטלפון הוא נראה קטן מדי */
 export const GRANDPA_SCALE = 1.35;
+/**
+ * איפה סבתא עומדת כשהיא מצטרפת: מימין לסבא (בצד השני של היד הזורקת שלו),
+ * קצת לפניו, ופונה מעט פנימה. רחוק מאחורי הסל — לא חוסמת את מישור התפיסה.
+ * נמדד בצילומי iPhone 15 Pro לאורך: שניהם בפריים.
+ */
+export const GRANDMA_POS = { x: 1.5, y: 0, z: -3.9 } as const;
+export const GRANDMA_ROTATION_Y = -0.3;
 /** נקודת השחרור — בערך היד הימנית של סבא בסוף התנופה */
 export const RELEASE_POS = { x: 0.6, y: 2.45, z: -3.8 } as const;
 /** מישור התפיסה: הסל זז לאורך x בגובה ובעומק האלה */

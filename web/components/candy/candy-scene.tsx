@@ -9,11 +9,14 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import {
   CATCH_Y,
   CATCH_Z,
+  GRANDMA_POS,
+  GRANDMA_ROTATION_Y,
   GRANDPA_POS,
   GRANDPA_SCALE,
   MAX_LIVES,
   POINTS,
   endingMood,
+  pointsFor,
   START_LIVES,
   WINDUP,
   difficultyAt,
@@ -28,13 +31,25 @@ import {
   BASKET_MAX_SPEED,
   DIFFICULTY,
   FAIRNESS,
+  GRANDMA,
   SLOW_TIME,
   hatsUnlockedBetween,
   type HatId,
 } from "@/lib/candy-config";
 import { pickFairTarget, targetCandidates, type Landing } from "@/lib/candy-fairness";
 import { recordLocalBest } from "@/lib/candy-scores";
+import {
+  bossIntervalFactor,
+  bossPresent,
+  freshBoss,
+  nextThrower,
+  stepBoss,
+  type Boss,
+  type Thrower,
+} from "@/lib/candy-boss";
+import { Grandma } from "./grandma";
 import { Grandpa, type GrandpaStatus } from "./grandpa";
+import { makroudGeometry, makroudMaterials } from "./makroud";
 import type { GrandpaHandle } from "./grandpa-config";
 import { WorldBackdrop } from "./worlds";
 
@@ -58,9 +73,21 @@ export type Hud = {
   caught: number;
   /** שעון ההאטה פועל */
   slow: boolean;
+  /** סבתא על המסך (נכנסת או זורקת) — בשביל הטוסט «סבתא הצטרפה!» */
+  grandma: boolean;
+  /** מונה המקרודים של סבתא שנתפסו — בשביל ה-"+2" הקטן */
+  bonus: number;
 };
 
-const HUD0: Hud = { score: 0, lives: START_LIVES, level: 1, caught: 0, slow: false };
+export const HUD0: Hud = {
+  score: 0,
+  lives: START_LIVES,
+  level: 1,
+  caught: 0,
+  slow: false,
+  grandma: false,
+  bonus: 0,
+};
 
 export type GameResult = { score: number; caught: number; durationMs: number };
 
@@ -68,6 +95,8 @@ export type GameResult = { score: number; caught: number; durationMs: number };
 export type InputState = { pointerX: number | null; left: boolean; right: boolean };
 
 const MAX_CANDIES = 40;
+/** המקרודים של סבתא — הפריט הרגיל שלה (סוג "candy" שהיא זרקה) */
+const MAX_MAKROUD = 16;
 const MAX_BAD = 12;
 const MAX_RARE = 4;
 /** הפרש בין שתי הזריקות בזריקה כפולה (שניות) */
@@ -86,6 +115,8 @@ type Item = {
   /** זמן הנחיתה במישור הסל, בשעון הסימולציה — בשביל מתכנן ההוגנות */
   landAt: number;
   color: THREE.Color;
+  /** מי זרק — הפריט הרגיל של סבתא הוא מקרוד, ושווה יותר (`pointsFor`) */
+  by: Thrower;
   /** הוכרע במישור התפיסה (נתפס/פוספס) */
   resolved: boolean;
   dead: boolean;
@@ -102,7 +133,7 @@ type Game = {
   slowShown: boolean;
   nextThrow: number;
   lastTargetX: number;
-  pending: { at: number; th: Throw; landAt: number }[];
+  pending: { at: number; th: Throw; landAt: number; by: Thrower }[];
   items: Item[];
   score: number;
   caught: number;
@@ -112,6 +143,15 @@ type Game = {
   over: boolean;
   basketX: number;
   bounce: number;
+  /** סבתא — מתי מגיעה/זורקת/הולכת (שעון הסימולציה, lib/candy-boss.ts) */
+  boss: Boss;
+  /** מקרודים של סבתא שנתפסו (ל-HUD) */
+  bonus: number;
+  /**
+   * מה רואים ממנה — בזמן **אמיתי** (draw), כדי שהכניסה והיציאה ייראו
+   * אותו דבר גם בהילוך איטי וגם אחרי סוף המשחק (אז tick כבר לא רץ).
+   */
+  show: { mode: "hidden" | "in" | "on" | "out"; age: number };
 };
 
 function freshGame(): Game {
@@ -132,6 +172,9 @@ function freshGame(): Game {
     over: false,
     basketX: 0,
     bounce: 0,
+    boss: freshBoss(GRANDMA),
+    bonus: 0,
+    show: { mode: "hidden", age: 0 },
   };
 }
 
@@ -166,8 +209,13 @@ export function CandyScene({
   const size = useThree((s) => s.size);
   const game = useRef<Game>(freshGame());
   const grandpa = useRef<GrandpaHandle>(null);
+  const grandma = useRef<GrandpaHandle>(null);
+  const grandmaGroup = useRef<THREE.Group>(null);
+  /** הדגם של סבתא על המסך. נכשל / עוד יורד — היא פשוט לא מגיעה */
+  const grandmaReady = useRef(false);
   const basket = useRef<THREE.Group>(null);
   const candyMesh = useRef<THREE.InstancedMesh>(null);
+  const makroudMesh = useRef<THREE.InstancedMesh>(null);
   const badMesh = useRef<THREE.InstancedMesh>(null);
   const bombMesh = useRef<THREE.InstancedMesh>(null);
   const heartMesh = useRef<THREE.InstancedMesh>(null);
@@ -194,12 +242,14 @@ export function CandyScene({
   useEffect(() => {
     game.current = freshGame();
     grandpa.current?.play("idle");
+    grandma.current?.play("idle");
     onHud(HUD0);
   }, [runId, onHud]);
 
   const geo = useMemo(
     () => ({
       candy: candyGeometry(),
+      makroud: makroudGeometry(),
       bad: broccoliGeometry(),
       bomb: bombGeometry(),
       heart: heartGeometry(),
@@ -210,6 +260,7 @@ export function CandyScene({
   const mats = useMemo(
     () => ({
       candy: new THREE.MeshLambertMaterial({ color: "#ffffff" }),
+      makroud: makroudMaterials(),
       bad: new THREE.MeshLambertMaterial({ vertexColors: true }),
       rare: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#202020" }),
       gold: new THREE.MeshStandardMaterial({
@@ -234,7 +285,9 @@ export function CandyScene({
 
   // מתכת בלי סביבה להשתקף בה יוצאת חומה-כהה. סביבה קטנה לחומר הזהב
   // בלבד (לא scene.environment — זה היה משנה גם את סבא ואת החצר)
-  useEffect(() => attachShine(gl, mats.gold), [gl, mats.gold]);
+  useEffect(() => attachShine(gl, mats.gold, 1.6), [gl, mats.gold]);
+  // הברק הלח של ממרח התמרים — אותה סביבה, חלשה (הבצק מחוספס ולא מושפע)
+  useEffect(() => attachShine(gl, mats.makroud[0], 0.08), [gl, mats.makroud]);
 
   const tmp = useMemo(
     () => ({ p: { x: 0, y: 0, z: 0 }, o: new THREE.Object3D() }),
@@ -250,11 +303,16 @@ export function CandyScene({
         halfRange,
         tmp,
         grandpa: grandpa.current,
+        grandma: grandma.current,
+        grandmaReady: grandmaReady.current,
         totalBefore: totalBefore.current,
         onHud,
         onOver,
       });
     }
+    // סבתא נכנסת/יוצאת בזמן אמיתי **לא מקוצץ** (עד 0.25): ה-mixer של
+    // האנימציה מתקדם ב-delta המלא, ובמכשיר שמגמגם הכיווץ היה מתחיל באמצע הקפיצה
+    if (grandmaGroup.current) drawGrandma(g, phase === "paused" ? 0 : Math.min(rawDt, 0.25), grandmaGroup.current);
     draw(
       g,
       dt,
@@ -262,6 +320,7 @@ export function CandyScene({
       basket.current,
       {
         candy: candyMesh.current,
+        makroud: makroudMesh.current,
         bad: badMesh.current,
         bomb: bombMesh.current,
         heart: heartMesh.current,
@@ -296,11 +355,33 @@ export function CandyScene({
         {grandpaLoading ? <GrandpaLoadingLabel /> : null}
       </group>
 
+      {/* סבתא — מוסתרת עד שהיא מגיעה; המיקום והקנה נקבעים ב-draw */}
+      <group
+        ref={grandmaGroup}
+        position={[GRANDMA_POS.x, GRANDMA_POS.y, GRANDMA_POS.z]}
+        rotation={[0, GRANDMA_ROTATION_Y, 0]}
+        scale={GRANDPA_SCALE}
+        visible={false}
+      >
+        <BlobShadow radius={0.45} />
+        <Grandma
+          ref={grandma}
+          onStatus={(st) => {
+            grandmaReady.current = st === "ready";
+          }}
+        />
+      </group>
+
       <group ref={basket} position={[0, CATCH_Y - 0.2, CATCH_Z]}>
         <Basket />
       </group>
 
       <instancedMesh ref={candyMesh} args={[geo.candy, mats.candy, MAX_CANDIES]} frustumCulled={false} />
+      <instancedMesh
+        ref={makroudMesh}
+        args={[geo.makroud, mats.makroud, MAX_MAKROUD]}
+        frustumCulled={false}
+      />
       <instancedMesh ref={badMesh} args={[geo.bad, mats.bad, MAX_BAD]} frustumCulled={false} />
       <instancedMesh ref={bombMesh} args={[geo.bomb, mats.bad, MAX_RARE]} frustumCulled={false} />
       <instancedMesh ref={heartMesh} args={[geo.heart, mats.rare, MAX_RARE]} frustumCulled={false} />
@@ -317,7 +398,7 @@ export function CandyScene({
 }
 
 type Meshes = Record<
-  "candy" | "bad" | "bomb" | "heart" | "slow" | "gold" | "halo",
+  "candy" | "makroud" | "bad" | "bomb" | "heart" | "slow" | "gold" | "halo",
   THREE.InstancedMesh | null
 >;
 
@@ -341,8 +422,13 @@ function landingsOf(g: Game): Landing[] {
  * זריקה (או כפולה) עם יעד הוגן. מחזיר false אם לראשונה לא נמצא יעד —
  * ואז היא נדחית קצת. השנייה בכפולה פשוט מוותרת.
  */
-function throwNow(g: Game, ctx: { halfRange: number; grandpa: GrandpaHandle | null }) {
+function throwNow(
+  g: Game,
+  ctx: { halfRange: number; grandpa: GrandpaHandle | null; grandma: GrandpaHandle | null }
+) {
   const d = difficultyAt(g.sim);
+  // ציר זריקות אחד: כשסבתא שם הזריקות מתחלפות ביניהם — לא מוכפלות
+  const by = nextThrower(g.boss);
   const count = Math.random() < d.doubleChance ? 2 : 1;
   const bounds = { min: -ctx.halfRange - 0.2, max: ctx.halfRange + 0.2 };
   let thrown = 0;
@@ -357,11 +443,11 @@ function throwNow(g: Game, ctx: { halfRange: number; grandpa: GrandpaHandle | nu
       if (x === null) break;
       th.targetX = x;
     }
-    g.pending.push({ at, th, landAt });
+    g.pending.push({ at, th, landAt, by });
     g.lastTargetX = th.targetX;
     thrown++;
   }
-  if (thrown) ctx.grandpa?.play("throw");
+  if (thrown) (by === "grandma" ? ctx.grandma : ctx.grandpa)?.play("throw");
   return thrown > 0;
 }
 
@@ -375,6 +461,8 @@ function tick(
     halfRange: number;
     tmp: Tmp;
     grandpa: GrandpaHandle | null;
+    grandma: GrandpaHandle | null;
+    grandmaReady: boolean;
     totalBefore: number;
     onHud: (hud: Hud) => void;
     onOver: (result: GameResult) => void;
@@ -398,6 +486,22 @@ function tick(
   g.sim += simDt;
   let hudDirty = false;
 
+  // ── סבתא: מגיעה, זורקת, הולכת ──
+  const busy = g.pending.some((p) => p.by === "grandma");
+  const changed = stepBoss(g.boss, g.sim, GRANDMA, { ready: ctx.grandmaReady, busy });
+  if (changed) {
+    hudDirty = true;
+    if (changed === "enter") {
+      g.show = { mode: "in", age: 0 };
+      ctx.grandma?.play("happy");
+    } else if (changed === "active") {
+      ctx.grandma?.play("idle");
+    } else if (changed === "exit") {
+      g.show = { mode: "out", age: 0 };
+      ctx.grandma?.play("celebrate");
+    }
+  }
+
   // ── זריקות ──
   if (g.sim >= g.nextThrow) {
     const d = difficultyAt(g.sim);
@@ -406,7 +510,7 @@ function tick(
       hudDirty = true;
     }
     g.nextThrow = throwNow(g, ctx)
-      ? g.sim + d.interval * (0.85 + Math.random() * 0.3)
+      ? g.sim + d.interval * bossIntervalFactor(g.boss, GRANDMA) * (0.85 + Math.random() * 0.3)
       : g.sim + FAIRNESS.retryDelay;
   }
 
@@ -416,17 +520,20 @@ function tick(
     g.pending.splice(i, 1);
     // היד האמיתית של סבא (.glb), אם הוא יודע איפה היא; אחרת RELEASE_POS
     const from = { x: 0, y: 0, z: 0 };
-    if (ctx.grandpa?.releasePoint?.(from)) p.th.from = from;
+    const hand = p.by === "grandma" ? ctx.grandma : ctx.grandpa;
+    if (hand?.releasePoint?.(from)) p.th.from = from;
+    else if (p.by === "grandma") p.th.from = GRANDMA_FALLBACK_RELEASE;
     const color =
-      p.th.kind === "candy"
+      p.th.kind === "candy" && p.by !== "grandma"
         ? new THREE.Color(CANDY_COLORS[Math.floor(Math.random() * CANDY_COLORS.length)])
-        : WHITE; // לשאר יש חומר/צבעים משלהם
+        : WHITE; // לשאר (ולמקרוד) יש חומר/צבעים משלהם
     g.items.push({
       kind: p.th.kind,
       th: p.th,
       // מה שכבר עבר מאז רגע השחרור (הלולאה למטה מוסיפה את הפריים הזה)
       age: Math.max(0, g.sim - p.at - simDt),
       landAt: p.landAt,
+      by: p.by,
       color,
       resolved: false,
       dead: false,
@@ -444,7 +551,7 @@ function tick(
         it.dead = true;
         g.bounce = 1;
         hudDirty = true;
-        catchItem(g, it.kind, ctx);
+        catchItem(g, it, ctx);
       }
     }
     // נפל לדשא — רק סוכריה שחייבים לתפוס עולה לב
@@ -471,6 +578,8 @@ function tick(
       level: g.level,
       caught: g.caught,
       slow: slowNow,
+      grandma: bossPresent(g.boss),
+      bonus: g.bonus,
     });
   }
   if (g.lives <= 0 && !g.over) {
@@ -478,7 +587,10 @@ function tick(
     // סוף המשחק: כובע חדש = סבא שמח תמיד. אחרת לפי התוצאה / שיא אישי
     const prevBest = recordLocalBest(g.score);
     const newHat = hatsUnlockedBetween(ctx.totalBefore, ctx.totalBefore + g.score).length > 0;
-    ctx.grandpa?.play(newHat ? "happy" : endingMood(g.score, prevBest), { hold: true });
+    const mood = newHat ? "happy" : endingMood(g.score, prevBest);
+    ctx.grandpa?.play(mood, { hold: true });
+    // סבתא שעוד על המסך נשארת ליד סבא, באותו מצב רוח, עד הסיבוב הבא
+    if (g.show.mode === "in" || g.show.mode === "on") ctx.grandma?.play(mood, { hold: true });
     g.items = [];
     g.pending = [];
     ctx.onOver({ score: g.score, caught: g.caught, durationMs: Math.round(g.t * 1000) });
@@ -487,9 +599,10 @@ function tick(
 
 function catchItem(
   g: Game,
-  kind: CandyKind,
+  it: Item,
   ctx: { grandpa: GrandpaHandle | null; totalBefore: number }
 ) {
+  const kind = it.kind;
   switch (kind) {
     case "bad":
     case "bomb":
@@ -504,7 +617,9 @@ function catchItem(
       return;
     default: {
       const before = g.score;
-      g.score += POINTS[kind];
+      const pts = pointsFor(kind, it.by === "grandma");
+      g.score += pts;
+      if (pts > POINTS[kind]) g.bonus += 1;
       g.caught += 1;
       g.streak += 1;
       const hat =
@@ -530,13 +645,27 @@ function draw(
     basket.scale.set(s, 2 - s, s);
   }
 
-  const n = { candy: 0, bad: 0, bomb: 0, heart: 0, slow: 0, gold: 0 };
-  const cap = { candy: MAX_CANDIES, bad: MAX_BAD, bomb: MAX_RARE, heart: MAX_RARE, slow: MAX_RARE, gold: MAX_GOLD };
+  const n = { candy: 0, makroud: 0, bad: 0, bomb: 0, heart: 0, slow: 0, gold: 0 };
+  const cap = {
+    candy: MAX_CANDIES,
+    makroud: MAX_MAKROUD,
+    bad: MAX_BAD,
+    bomb: MAX_RARE,
+    heart: MAX_RARE,
+    slow: MAX_RARE,
+    gold: MAX_GOLD,
+  };
   const o = tmp.o;
   for (const it of g.items) {
     pathAt(it.th, it.age / it.th.flight, tmp.p);
     o.position.set(tmp.p.x, tmp.p.y, tmp.p.z);
-    if (it.kind === "heart" || it.kind === "slow") {
+    // הפריט הרגיל של סבתא הוא מקרוד — אותו מסלול, אותו ניקוד, רק הצורה
+    const k = it.kind === "candy" && it.by === "grandma" ? "makroud" : it.kind;
+    if (k === "makroud") {
+      // מסתובב במישור של פני החתך ומתנדנד מעט — הספירלה פונה לשחקן כמעט תמיד
+      o.rotation.set(-0.3 + Math.sin(it.age * 3.1) * 0.4, Math.sin(it.age * 2.3) * 0.5, it.age * it.th.spin * 0.5);
+      o.scale.setScalar(1);
+    } else if (it.kind === "heart" || it.kind === "slow") {
       // לב ושעון פונים למצלמה ומתנדנדים — שיהיה ברור מה הם
       o.rotation.set(0, Math.sin(it.age * 4) * 0.5, Math.sin(it.age * 3) * 0.15);
       o.scale.setScalar(1 + Math.sin(it.age * 10) * 0.08);
@@ -545,7 +674,6 @@ function draw(
       o.scale.setScalar(it.kind === "gold" ? GOLD_SCALE : 1);
     }
     o.updateMatrix();
-    const k = it.kind === "candy" ? "candy" : it.kind;
     if (n[k] >= cap[k]) continue;
     if (k === "gold") {
       m.gold?.setMatrixAt(n.gold, o.matrix);
@@ -562,7 +690,7 @@ function draw(
     }
     n[k]++;
   }
-  for (const k of ["candy", "bad", "bomb", "heart", "slow", "gold"] as const) {
+  for (const k of ["candy", "makroud", "bad", "bomb", "heart", "slow", "gold"] as const) {
     const mesh = m[k];
     if (!mesh) continue;
     mesh.count = n[k];
@@ -575,13 +703,55 @@ function draw(
   }
 }
 
-/** סביבה קטנה להשתקפות של מתכת. מחוץ לרכיב — היא משנה את החומר במקום */
-function attachShine(gl: THREE.WebGLRenderer, mat: THREE.MeshStandardMaterial) {
+/** הכניסה: מחליקה מהצד ו"קופצת" לגודל מלא */
+const GRANDMA_IN = 0.6;
+/** היציאה: קופצת משמחה (celebrate), ובסוף הקפיצה מתכווצת החוצה */
+const GRANDMA_OUT = { shrinkAt: 1.55, shrink: 0.4 };
+/** אם אין לה יד (לא אמור לקרות — היא מגיעה רק כשהדגם מוכן) */
+const GRANDMA_FALLBACK_RELEASE = {
+  x: GRANDMA_POS.x - 0.45,
+  y: 2.2,
+  z: GRANDMA_POS.z + 0.4,
+} as const;
+
+function drawGrandma(g: Game, dt: number, grp: THREE.Group) {
+  const sh = g.show;
+  sh.age += dt;
+  let k = 1;
+  let slide = 0;
+  if (sh.mode === "in") {
+    const u = Math.min(1, sh.age / GRANDMA_IN);
+    k = 0.35 + 0.65 * easeOutBack(u);
+    slide = (1 - easeOutCubic(u)) * 1.3;
+    if (u >= 1) sh.mode = "on";
+  } else if (sh.mode === "out") {
+    const u = (sh.age - GRANDMA_OUT.shrinkAt) / GRANDMA_OUT.shrink;
+    if (u >= 1) sh.mode = "hidden";
+    else if (u > 0) {
+      k = 1 - easeInCubic(u) * 0.99;
+      slide = easeInCubic(u) * 0.9;
+    }
+  }
+  grp.visible = sh.mode !== "hidden";
+  if (!grp.visible) return;
+  grp.position.x = GRANDMA_POS.x + slide;
+  grp.scale.setScalar(GRANDPA_SCALE * k);
+}
+
+const easeOutCubic = (u: number) => 1 - (1 - u) ** 3;
+const easeInCubic = (u: number) => u ** 3;
+function easeOutBack(u: number) {
+  const c = 1.7;
+  return 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2;
+}
+
+/** סביבה קטנה להשתקפות של מתכת (וברק הממרח במקרוד). מחוץ לרכיב — היא משנה את החומר במקום */
+function attachShine(gl: THREE.WebGLRenderer, mat: THREE.MeshStandardMaterial, intensity: number) {
   const pmrem = new THREE.PMREMGenerator(gl);
   const room = new RoomEnvironment();
   const env = pmrem.fromScene(room, 0.04).texture;
   mat.envMap = env;
-  mat.envMapIntensity = 1.6;
+  mat.envMapIntensity = intensity;
   mat.needsUpdate = true;
   room.dispose();
   pmrem.dispose();
