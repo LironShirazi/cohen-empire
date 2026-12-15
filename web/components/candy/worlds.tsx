@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { WORLDS, type WorldId } from "@/lib/candy-config";
 
 /**
  * העולמות של המשחק (בסגנון Icy Tower: עולם חדש כל `WORLD_EVERY` סוכריות).
  *
- * כולם פרימיטיבים בלבד — בלי טקסטורות להוריד, חוץ משלט אחד שמצויר
+ * כולם פרימיטיבים בלבד — בלי טקסטורות להוריד. השלטים והדגלים מצוירים
  * על canvas. רק העולם הנוכחי מורכב, כך שמספר קריאות הציור לא גדל.
  * הקרקע והשביל באותו מקום בכל העולמות: המשחק עצמו לא זז, רק התפאורה.
  * השמיים הם רקע CSS מאחורי הקנבס (`WORLDS[].sky`, candy-game.tsx).
@@ -85,6 +85,8 @@ function HayBale({ x, z, r = 0 }: { x: number; z: number; r?: number }) {
 // ── 1. הבית של סבא ──────────────────────────────────────────────
 
 function Home() {
+  const flag = useFlagTexture();
+  const plaque = usePlaqueTexture();
   return (
     <group>
       <group position={[0, 0, -8]}>
@@ -106,8 +108,13 @@ function Home() {
             <L color="#9fd3f2" />
           </mesh>
         ))}
+        {/* שלט הכתובת — מתחת לחלון הימני: ליד הדלת סבא מסתיר אותו */}
+        <mesh position={[1.6, 0.72, 1.215]}>
+          <planeGeometry args={[0.84, 0.315]} />
+          <meshLambertMaterial map={plaque} transparent />
+        </mesh>
       </group>
-      <Tree x={-3.6} z={-5.5} />
+      <Tree x={-4.5} z={-8.8} s={1.1} />
       <Tree x={3.8} z={-6} s={1.2} />
       <Tree x={-2.6} z={-2.2} s={0.7} />
       {/* דגלי ישראל — יום העצמאות */}
@@ -117,20 +124,192 @@ function Home() {
             <cylinderGeometry args={[0.03, 0.03, 2.4, 6]} />
             <L color="#d9d9d9" />
           </mesh>
-          <group position={[x < 0 ? 0.42 : -0.42, 2.1, 0]}>
-            <mesh>
-              <planeGeometry args={[0.8, 0.56]} />
-              <meshLambertMaterial color="#ffffff" side={THREE.DoubleSide} />
-            </mesh>
-            {[0.2, -0.2].map((y) => (
-              <mesh key={y} position={[0, y, 0.002]}>
-                <planeGeometry args={[0.8, 0.07]} />
-                <meshLambertMaterial color="#0038b8" side={THREE.DoubleSide} />
-              </mesh>
-            ))}
-          </group>
+          <mesh position={[x < 0 ? 0.42 : -0.42, 2.1, 0]}>
+            <planeGeometry args={[0.8, 0.58]} />
+            <meshLambertMaterial map={flag} side={THREE.DoubleSide} />
+          </mesh>
         </group>
       ))}
+      <BasketballHoop />
+    </group>
+  );
+}
+
+/**
+ * דגל ישראל על canvas — פסים ומגן דוד בפרופורציות של חוק הדגל
+ * (160×220: פס בגובה 25 במרחק 15 מהשוליים). מגן דוד סימטרי, ולכן
+ * הצד האחורי של `DoubleSide` (שמוצג הפוך) נראה זהה.
+ */
+function useFlagTexture() {
+  return useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 352;
+    c.height = 256;
+    const x = c.getContext("2d")!;
+    const u = c.height / 160;
+    x.fillStyle = "#ffffff";
+    x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = BLUE;
+    x.fillRect(0, 15 * u, c.width, 25 * u);
+    x.fillRect(0, c.height - 40 * u, c.width, 25 * u);
+    // שני משולשים שווי-צלעות, מתאר בלבד
+    const cx = c.width / 2;
+    const cy = c.height / 2;
+    const r = 31 * u;
+    x.strokeStyle = BLUE;
+    x.lineWidth = 5.5 * u;
+    x.lineJoin = "miter";
+    for (const turn of [-Math.PI / 2, Math.PI / 2]) {
+      x.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = turn + (i * 2 * Math.PI) / 3;
+        x.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+      }
+      x.closePath();
+      x.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }, []);
+}
+
+const BLUE = "#0038b8";
+
+/**
+ * שלט הכתובת — אריח קרמיקה קטן ליד הדלת, כמו בבתים בארץ.
+ * "בית הגדי" ו-"77" מצוירים **בשתי קריאות נפרדות**: המספר בקצה השמאלי,
+ * כמו שנקרא "בית הגדי 77" מימין לשמאל, בלי לסמוך על `ctx.direction`
+ * (תמיכה חלקית בספארי ישן). הפונט של מערכת העיצוב מגיע מ-next/font
+ * בשם מוצפן, ולכן נקרא מ-`--font-secular` ומצויר מחדש כשהוא נטען.
+ */
+function usePlaqueTexture() {
+  const tex = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 192;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    const family = displayFont();
+    const paint = () => {
+      if (alive) paintPlaque(tex, family);
+    };
+    paint();
+    // רק המשפחה הראשונה: ה-"Fallback" של next/font הוא local() שנכשל
+    // במכשיר בלי הפונט — ואז הבטחה על כל הרשימה נדחית
+    document.fonts
+      ?.load(`64px ${family.split(",")[0]}`, "בית הגדי 77")
+      .catch(() => {})
+      .then(paint);
+    return () => {
+      alive = false;
+    };
+  }, [tex]);
+  return tex;
+}
+
+function displayFont() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue("--font-secular").trim();
+  return `${v ? `${v}, ` : ""}'Secular One', 'Rubik', Arial, sans-serif`;
+}
+
+// מחוץ לרכיב: ה-React Compiler (lint) אוסר לשנות בתוך hook ערך מ-useMemo
+function paintPlaque(t: THREE.CanvasTexture, family: string) {
+  drawPlaque(t.image as HTMLCanvasElement, family);
+  t.needsUpdate = true;
+}
+
+function drawPlaque(c: HTMLCanvasElement, family: string) {
+  const x = c.getContext("2d")!;
+  const w = c.width;
+  const h = c.height;
+  x.clearRect(0, 0, w, h);
+  // אריח שמנת עם מסגרת כחולה כפולה
+  x.fillStyle = "#fbf5e6";
+  x.beginPath();
+  x.roundRect(4, 4, w - 8, h - 8, 34);
+  x.fill();
+  x.strokeStyle = BLUE;
+  x.lineWidth = 9;
+  x.beginPath();
+  x.roundRect(16, 16, w - 32, h - 32, 24);
+  x.stroke();
+  x.lineWidth = 2.5;
+  x.beginPath();
+  x.roundRect(30, 30, w - 60, h - 60, 14);
+  x.stroke();
+  // קישוט: עלה קטן בכל צד
+  x.fillStyle = "#c9a227";
+  for (const px of [52, w - 52]) {
+    x.beginPath();
+    x.ellipse(px, h / 2, 6, 12, 0, 0, Math.PI * 2);
+    x.fill();
+  }
+  x.fillStyle = BLUE;
+  x.textBaseline = "middle";
+  x.font = `96px ${family}`;
+  // המספר משמאל, השם מימין — "בית הגדי 77" בקריאה מימין לשמאל
+  const num = "77";
+  const gap = 24;
+  const numW = x.measureText(num).width;
+  const nameW = x.measureText("בית הגדי").width;
+  const left = (w - (numW + gap + nameW)) / 2;
+  x.textAlign = "left";
+  x.direction = "ltr";
+  x.fillText(num, left, h / 2 + 6);
+  x.textAlign = "right";
+  x.direction = "rtl";
+  x.fillText("בית הגדי", left + numW + gap + nameW, h / 2 + 6);
+}
+
+/**
+ * סל כדורסל בחצר — שמאל הרקע, מאחורי הדגל ורחוק מקו הזריקה
+ * (הסוכריות עפות מסבא ב-z=-4.2 קדימה, אף פעם לא אחורה).
+ */
+function BasketballHoop() {
+  return (
+    <group position={[-2.95, 0, -6.1]} rotation={[0, 0.45, 0]}>
+      <mesh position={[0, 1.45, 0]}>
+        <cylinderGeometry args={[0.06, 0.07, 2.9, 8]} />
+        <L color="#3a4250" />
+      </mesh>
+      {/* זרוע */}
+      <mesh position={[0, 2.75, 0.16]}>
+        <boxGeometry args={[0.07, 0.07, 0.32]} />
+        <L color="#3a4250" />
+      </mesh>
+      {/* לוח */}
+      <mesh position={[0, 2.85, 0.34]}>
+        <boxGeometry args={[0.95, 0.62, 0.04]} />
+        <L color="#ffffff" />
+      </mesh>
+      <mesh position={[0, 2.75, 0.362]}>
+        <planeGeometry args={[0.36, 0.26]} />
+        <L color="#e4002b" />
+      </mesh>
+      <mesh position={[0, 2.75, 0.364]}>
+        <planeGeometry args={[0.3, 0.2]} />
+        <L color="#ffffff" />
+      </mesh>
+      {/* טבעת ורשת */}
+      <mesh position={[0, 2.6, 0.58]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.2, 0.018, 6, 20]} />
+        <L color="#ff6a13" />
+      </mesh>
+      <mesh position={[0, 2.44, 0.58]}>
+        <cylinderGeometry args={[0.2, 0.13, 0.32, 10, 2, true]} />
+        <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.85} />
+      </mesh>
+      <mesh position={[0.32, 0.14, 0.4]}>
+        <sphereGeometry args={[0.14, 12, 10]} />
+        <L color="#e8742c" />
+      </mesh>
     </group>
   );
 }
@@ -208,7 +387,7 @@ function Shul() {
   );
 }
 
-// ── 3. המכולת של סבא ────────────────────────────────────────────
+// ── 3. היפר כהן ────────────────────────────────────────────────
 
 function useSignTexture(text: string) {
   return useMemo(() => {
@@ -222,7 +401,7 @@ function useSignTexture(text: string) {
     x.lineWidth = 8;
     x.strokeRect(6, 6, c.width - 12, c.height - 12);
     x.fillStyle = "#ffd400";
-    x.font = "bold 60px 'Secular One', 'Rubik', Arial, sans-serif";
+    x.font = "bold 74px 'Secular One', 'Rubik', Arial, sans-serif";
     x.textAlign = "center";
     x.textBaseline = "middle";
     x.direction = "rtl";
@@ -253,7 +432,7 @@ function Crate({ x, z, fruit }: { x: number; z: number; fruit: string }) {
 }
 
 function Grocery() {
-  const sign = useSignTexture("המכולת של סבא");
+  const sign = useSignTexture("היפר כהן");
   const stripes = 8;
   return (
     <group>

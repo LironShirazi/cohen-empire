@@ -1,6 +1,6 @@
 "use client";
 
-import { HATS, isHatUnlocked, type HatId } from "@/lib/candy-config";
+import { isHatUnlocked, normalizeHatId, type HatId } from "@/lib/candy-config";
 
 /**
  * הכובעים — מה שנשמר במכשיר (localStorage). הספים עצמם ב-candy-config.ts.
@@ -33,8 +33,9 @@ export function writeLocalTotal(total: number) {
 /** הכובע שנבחר — רק אם הוא עדיין פתוח (אחרת הכיפה) */
 export function readSelectedHat(total: number): HatId {
   try {
-    const id = localStorage.getItem(HAT_KEY) as HatId | null;
-    if (id && HATS.some((h) => h.id === id) && isHatUnlocked(id, total)) return id;
+    // `straw` (כובע הקש שהוחלף) חוזר כסומבררו
+    const id = normalizeHatId(localStorage.getItem(HAT_KEY));
+    if (id && isHatUnlocked(id, total)) return id;
   } catch {
     // ממשיכים לברירת המחדל
   }

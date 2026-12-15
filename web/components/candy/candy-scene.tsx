@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -33,7 +34,7 @@ import {
 } from "@/lib/candy-config";
 import { pickFairTarget, targetCandidates, type Landing } from "@/lib/candy-fairness";
 import { recordLocalBest } from "@/lib/candy-scores";
-import { Grandpa } from "./grandpa";
+import { Grandpa, type GrandpaStatus } from "./grandpa";
 import type { GrandpaHandle } from "./grandpa-config";
 import { WorldBackdrop } from "./worlds";
 
@@ -143,6 +144,8 @@ export function CandyScene({
   totalBefore,
   onHud,
   onOver,
+  onGrandpa,
+  grandpaLoading,
 }: {
   runId: number;
   phase: Phase;
@@ -154,6 +157,10 @@ export function CandyScene({
   totalBefore: RefObject<number>;
   onHud: (hud: Hud) => void;
   onOver: (result: GameResult) => void;
+  /** סבא מוכן (או נפל לגיבוי) — עד אז המשחק לא מתחיל */
+  onGrandpa: (status: GrandpaStatus) => void;
+  /** ה-.glb עוד בדרך — תווית קטנה במקום הריק של סבא */
+  grandpaLoading: boolean;
 }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -285,7 +292,8 @@ export function CandyScene({
 
       <group position={[GRANDPA_POS.x, GRANDPA_POS.y, GRANDPA_POS.z]} scale={GRANDPA_SCALE}>
         <BlobShadow radius={0.55} />
-        <Grandpa ref={grandpa} hat={hat} />
+        <Grandpa ref={grandpa} hat={hat} onStatus={onGrandpa} />
+        {grandpaLoading ? <GrandpaLoadingLabel /> : null}
       </group>
 
       <group ref={basket} position={[0, CATCH_Y - 0.2, CATCH_Z]}>
@@ -798,5 +806,36 @@ function Basket() {
         <meshBasicMaterial color="#000000" transparent opacity={0.16} depthWrite={false} />
       </mesh>
     </group>
+  );
+}
+
+/**
+ * "טוען את סבא…" במקום שבו סבא יעמוד. ⚠️ לא דמות — סבא-הפרימיטיבים
+ * הוא גיבוי לשגיאה בלבד (grandpa.tsx). `zIndexRange` נמוך כדי שמסך
+ * הפתיחה (שבא אחרי הקנבס ב-DOM) יכסה את התווית ולא להפך.
+ */
+function GrandpaLoadingLabel() {
+  return (
+    // ⚠️ `left: 0`: בלי מיקום מפורש העטיפה נצמדת בעמוד RTL לקצה הימני
+    // (ה-static position), וה-`center` של drei מזיז אותה חצי רוחב שמאלה
+    <Html
+      position={[0, 1.15, 0]}
+      center
+      zIndexRange={[1, 0]}
+      pointerEvents="none"
+      style={{ left: 0 }}
+    >
+      <div
+        role="status"
+        dir="rtl"
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-surface/85 px-3 py-1 text-xs font-bold text-ink shadow-card backdrop-blur-sm"
+      >
+        <span
+          aria-hidden
+          className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+        />
+        טוען את סבא…
+      </div>
+    </Html>
   );
 }
