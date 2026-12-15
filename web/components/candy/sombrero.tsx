@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import * as THREE from "three";
+import type { HatWall } from "./hat-fit";
 
 /**
  * «סומבררו» — כובע קש רחב: כתר גבוה ומעוגל, שוליים רחבים שמתקפלים
@@ -19,7 +20,7 @@ import * as THREE from "three";
 export function SombreroHat() {
   const s = useMemo(() => (built ??= build()), []);
   return (
-    <group position={[0, -0.4, -0.02]} rotation={[-0.1, 0, 0.05]}>
+    <group position={SOMBRERO_WALL.position} rotation={SOMBRERO_WALL.rotation}>
       <mesh geometry={s.body} material={s.straw} />
       <mesh geometry={s.band} material={s.bandMat} position={[0, BAND_Y, 0]} />
       <mesh geometry={s.rim} material={s.rimMat} position={[0, RIM_Y, 0]} rotation={[Math.PI / 2, 0, 0]} />
@@ -49,6 +50,12 @@ const BRIM: [number, number][] = [
   [2.18, 0.3],
   [2.22, 0.42],
 ];
+/** הכתר מבפנים (hat-fit.ts) — מהבסיס לקודקוד. השוליים לא: מתחתם רואים */
+export const SOMBRERO_WALL: HatWall = {
+  position: [0, -0.4, -0.02],
+  rotation: [-0.1, 0, 0.05],
+  wall: [...CROWN].reverse(),
+};
 const RIM_Y = 0.42;
 /** מרכז הסרט — מעל הקיפול של השוליים, אחרת מלפנים הוא מוסתר */
 const BAND_Y = 0.55;

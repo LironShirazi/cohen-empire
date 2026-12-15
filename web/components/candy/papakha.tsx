@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import * as THREE from "three";
+import type { HatWall } from "./hat-fit";
 
 /**
  * «הכובע מגיאורגיה» — הפפאחה מהתמונה המשפחתית: פרווה קצרה ופרועה בחום-שזוף,
@@ -21,7 +22,7 @@ import * as THREE from "three";
 export function PapakhaHat() {
   const p = useMemo(() => (built ??= build()), []);
   return (
-    <group position={[0, 0, 0.02]} rotation={[-0.05, 0, 0]}>
+    <group position={PAPAKHA_WALL.position} rotation={PAPAKHA_WALL.rotation}>
       {/* כל העותקים במטריצת יחידה (ברירת המחדל) — הניפוח כולו בשיידר, ולכן גם
           בלי frustum culling: הספירה התוחמת לא יודעת על הפרווה */}
       <instancedMesh args={[p.geometry, p.material, SHELLS]} frustumCulled={false} />
@@ -46,6 +47,13 @@ const PROFILE: [number, number][] = [
   [0.32, 0.65],
   [0, 0.65],
 ];
+
+/** הדופן (hat-fit.ts) — מהשפה החיצונית למעלה; השפה הפנימית 0.92 כבר מתחתיה */
+export const PAPAKHA_WALL: HatWall = {
+  position: [0, 0, 0.02],
+  rotation: [-0.05, 0, 0],
+  wall: PROFILE.slice(1),
+};
 
 const SHELLS = 12;
 /** אורך הסיב ביחידות רדיוס ראש */

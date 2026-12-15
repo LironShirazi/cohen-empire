@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
-import { createPortal, useFrame } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import {
@@ -16,7 +16,8 @@ import {
 } from "./grandpa-config";
 import { WINDUP } from "@/lib/candy-engine";
 import type { HatId } from "@/lib/candy-config";
-import { HatModel } from "./hats";
+import { HAT_WALLS, HatModel } from "./hats";
+import { tuckUnderHat, type HatWall } from "./hat-fit";
 
 /** משך המעבר בין קליפים (crossfade) */
 const FADE = 0.2;
@@ -136,6 +137,25 @@ export function GltfGrandpa({
     };
   }, [actions, mixer]);
 
+  // הכובע אחרי הגולגולת. ⚠️ אחרי ה-useFrame של useAnimations (נרשם קודם),
+  // כך שהעצמות כבר בתנוחה של הפריים הזה
+  const hatRef = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const g = group.current;
+    const h = hatRef.current;
+    if (!g || !h || !head) return;
+    g.updateWorldMatrix(true, true);
+    skullMatrix(head, h.matrix).premultiply(SCRATCH.copy(g.matrixWorld).invert()).multiply(head.hatInBind);
+    h.matrixWorldNeedsUpdate = true;
+  });
+
+  // השיער שבולט מחוץ לכובע מקופל פנימה — לכל כובע לפי הדופן שלו
+  useEffect(() => {
+    const wall = hat === "kippah" ? undefined : HAT_WALLS[hat];
+    if (!head || !wall) return;
+    return putHatOn(head, wall);
+  }, [head, hat]);
+
   // הזריקה לא מתנגנת עד הסוף: ב-`end` היד כבר למטה וחוזרים ל-idle
   useFrame(() => {
     const cur = current.current;
@@ -214,36 +234,92 @@ export function GltfGrandpa({
       <group scale={fit.s} position={[fit.x, fit.y, fit.z]}>
         <primitive object={model.scene} />
       </group>
-      {/* הכובע הוא ילד של עצם הראש — זז עם כל הנהון וקפיצה. הכיפה בדגם עצמו */}
-      {head && hat !== "kippah"
-        ? createPortal(
-            <group position={head.position} quaternion={head.quaternion} scale={head.scale}>
-              <HatModel id={hat} />
-            </group>,
-            head.bone
-          )
-        : null}
+      {/* הכובע זז עם הגולגולת כמו שהיא מצוירת, לא עם עצם הראש — ראו `skullMatrix`.
+          המטריצה נכתבת ב-useFrame, ולכן matrixAutoUpdate כבוי. הכיפה בדגם עצמו */}
+      {head && hat !== "kippah" ? (
+        <group ref={hatRef} matrixAutoUpdate={false}>
+          <HatModel id={hat} />
+        </group>
+      ) : null}
     </group>
   );
 }
 
 type HeadAnchor = {
-  bone: THREE.Bone;
-  position: THREE.Vector3;
-  quaternion: THREE.Quaternion;
-  scale: THREE.Vector3;
+  mesh: THREE.SkinnedMesh;
+  /** העצמות שמזיזות את הגולגולת, במשקל הממוצע שלהן על הורטקסים שמתחת לכובע */
+  joints: { index: number; weight: number }[];
+  /** הכובע במרחב ה-bind של הרשת: `skullMatrix × hatInBind` = הכובע בעולם */
+  hatInBind: THREE.Matrix4;
+  /** ההפך: ממרחב הגיאומטריה למרחב הכובע */
+  toHat: THREE.Matrix4;
+  /** מיקומי הורטקסים המקוריים — כדי לחזור אליהם בהחלפת כובע */
+  rest: Float32Array;
+  /** הטקסטורה בלי הכיפה — נבנית בפעם הראשונה שחובשים כובע (`hairOnlyMap`) */
+  hairMap?: THREE.Texture | null;
 };
-const heads = new WeakMap<THREE.Object3D, HeadAnchor | null>();
 
 /**
- * איפה לשים כובע: קודקוד הראש, ברדיוס של הראש, **במרחב של עצם `Head`**.
+ * מקפל את השיער לתוך הכובע ומחליף לטקסטורה בלי כיפה. מחזיר את הפעולה ההפוכה.
+ * ⚠️ הרשת והחומר משותפים (המטמון של useGLTF) — סבא אחד על המסך בכל רגע.
+ */
+function putHatOn(a: HeadAnchor, wall: HatWall) {
+  writePositions(a, tuckUnderHat(a.rest, a.toHat, wall));
+  const material = a.mesh.material as THREE.MeshStandardMaterial;
+  const original = material.map;
+  const hair = hairOnlyMap(a);
+  if (hair) material.map = hair;
+  return () => {
+    writePositions(a, a.rest);
+    material.map = original;
+  };
+}
+
+/** כותב מיקומים לרשת דרך `setXYZ` — המיקומים ב-.glb מכווצים (meshopt quantization) */
+function writePositions(a: HeadAnchor, values: Float32Array) {
+  const pos = a.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) pos.setXYZ(i, values[i * 3], values[i * 3 + 1], values[i * 3 + 2]);
+  pos.needsUpdate = true;
+}
+const heads = new WeakMap<THREE.Object3D, HeadAnchor | null>();
+const SCRATCH = new THREE.Matrix4();
+const SCRATCH_B = new THREE.Matrix4();
+
+/**
+ * המטריצה שהגולגולת **באמת** זזה בה: `Σ wᵢ · Boneᵢ · BoneInverseᵢ` — אותו
+ * linear blend skinning שה-shader מפעיל על הורטקסים — ממרחב ה-bind לעולם.
+ *
+ * ⚠️⚠️ למה לא פשוט ילד של עצם `Head`: ב-rig האוטומטי של Rodin **כל הראש**
+ * (שיער, קרחת, כיפה) צבוע ~0.69 ל-`Head` ו-~0.31 ל-`Spine2`, ול-`Neck` אין
+ * משקל בכלל. כשסבא מטה את הראש העצם מסתובבת עד הסוף, אבל הגולגולת רק
+ * ~שני שלישים מהדרך — כובע שרכב על העצם הסתובב יותר מהראש שמתחתיו, והשיער
+ * מלפנים (או מאחור) יצא דרכו. נמדד: סטייה של עד 0.53 רדיוס ראש ב-celebrate,
+ * 0.4 ב-throw וב-happy. עם המטריצה הזו — עד 0.04, כלומר מה שבתנוחת המנוחה.
+ * המטריצה לא בדיוק קשיחה (LBS מכווץ קצת בסיבוב גדול) — בדיוק כמו הראש.
+ */
+function skullMatrix(a: HeadAnchor, out: THREE.Matrix4) {
+  const { mesh, joints } = a;
+  const e = out.elements;
+  e.fill(0);
+  for (const { index, weight } of joints) {
+    const m = SCRATCH_B.multiplyMatrices(
+      mesh.skeleton.bones[index].matrixWorld,
+      mesh.skeleton.boneInverses[index]
+    ).elements;
+    for (let k = 0; k < 16; k++) e[k] += m[k] * weight;
+  }
+  return out.premultiply(mesh.bindMatrixInverse).premultiply(mesh.matrixWorld).multiply(mesh.bindMatrix);
+}
+
+/**
+ * איפה לשים כובע: קודקוד הראש, ברדיוס של הראש.
  *
  * ⚠️ כמו ב-`handVertexOf`: בשלד של Rodin העצמות בחצי מקנה המידה של
  * הרשת, ולכן אי אפשר פשוט לשים את הכובע "מעל העצם". מודדים את
- * הורטקסים של הראש (משקל ≥ 0.5 לעצם הראש) **בתנוחת המנוחה**, בונים
- * מטריצה בעולם — קודקוד, זקוף, קנה מידה = חצי רוחב הראש — ומתרגמים
- * אותה למרחב המקומי של העצם (`boneWorld⁻¹ × hatWorld`). מאז הכובע
- * רוכב על העצם כמו הורטקסים עצמם. במטמון לפי סצנה, כמו `fitOf`.
+ * הורטקסים של הראש (משקל ≥ 0.5 לעצם הראש) **בתנוחת המנוחה**, ובונים
+ * מטריצה בעולם — קודקוד, זקוף, קנה מידה = חצי רוחב הראש. משם הכובע
+ * עובר למרחב ה-bind של הרשת (`skullMatrix⁻¹ × hatWorld`) ורוכב על אותו
+ * שקלול עצמות כמו הורטקסים שמתחתיו. במטמון לפי סצנה, כמו `fitOf`.
  */
 function headAnchorOf(scene: THREE.Object3D): HeadAnchor | null {
   if (heads.has(scene)) return heads.get(scene)!;
@@ -258,12 +334,13 @@ function headAnchorOf(scene: THREE.Object3D): HeadAnchor | null {
     return null;
   }
   const headTop = m.skeleton.bones.findIndex((b) => /headtop/i.test(b.name));
-  const bone = m.skeleton.bones[joint];
   scene.updateMatrixWorld(true);
   const idx = m.geometry.getAttribute("skinIndex");
   const w = m.geometry.getAttribute("skinWeight");
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
+  const inHead: number[] = [];
+  const ys: number[] = [];
   for (let i = 0; i < idx.count; i++) {
     let weight = 0;
     for (let k = 0; k < 4; k++) {
@@ -273,6 +350,8 @@ function headAnchorOf(scene: THREE.Object3D): HeadAnchor | null {
     if (weight < 0.5) continue;
     m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
     box.expandByPoint(v);
+    inHead.push(i);
+    ys.push(v.y);
   }
   if (box.isEmpty()) {
     heads.set(scene, null);
@@ -284,16 +363,303 @@ function headAnchorOf(scene: THREE.Object3D): HeadAnchor | null {
   const r = (size.x / 2) * HAT_FIT.radius;
   const top = new THREE.Vector3(center.x, box.max.y - r * HAT_FIT.sink, center.z + r * HAT_FIT.back);
   const hatWorld = new THREE.Matrix4().compose(top, new THREE.Quaternion(), new THREE.Vector3(r, r, r));
-  const local = bone.matrixWorld.clone().invert().multiply(hatWorld);
+
+  // המשקלים הממוצעים של מה שמתחת לכובע — מהקודקוד ועד רדיוס מתחתיו
+  const sums = new Map<number, number>();
+  let n = 0;
+  inHead.forEach((i, at) => {
+    if (ys[at] < box.max.y - r) return;
+    n++;
+    for (let k = 0; k < 4; k++) {
+      const j = idx.getComponent(i, k);
+      sums.set(j, (sums.get(j) ?? 0) + w.getComponent(i, k));
+    }
+  });
+  // משקלים זניחים (0.01 לכתף) בחוץ, והשאר מנורמל ל-1
+  const kept = [...sums].map(([index, s]) => ({ index, weight: s / n })).filter((j) => j.weight >= 0.02);
+  const total = kept.reduce((a, j) => a + j.weight, 0);
+  const pos = m.geometry.getAttribute("position");
+  const rest = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    rest[i * 3] = pos.getX(i);
+    rest[i * 3 + 1] = pos.getY(i);
+    rest[i * 3 + 2] = pos.getZ(i);
+  }
   const anchor: HeadAnchor = {
-    bone,
-    position: new THREE.Vector3(),
-    quaternion: new THREE.Quaternion(),
-    scale: new THREE.Vector3(),
+    mesh: m,
+    joints: kept.map((j) => ({ index: j.index, weight: j.weight / total })),
+    hatInBind: new THREE.Matrix4(),
+    toHat: new THREE.Matrix4(),
+    rest,
   };
-  local.decompose(anchor.position, anchor.quaternion, anchor.scale);
+  anchor.hatInBind.copy(skullMatrix(anchor, new THREE.Matrix4()).invert().multiply(hatWorld));
+  anchor.toHat.copy(anchor.hatInBind).invert();
+  unifySkullWeights(anchor);
   heads.set(scene, anchor);
   return anchor;
+}
+
+/**
+ * מעל `SKULL_FROM` (במרחב הכובע: קודקוד = 0, רדיוס ראש = 1) כל ורטקס מקבל
+ * **בדיוק** את המשקלים של `skullMatrix`, ובין `SKULL_FADE` ל-`SKULL_FROM`
+ * מעבר הדרגתי מהמשקלים המקוריים. ב-rig של Rodin המשקלים על הגולגולת
+ * מפוזרים (0.65–0.71 לראש, ועוד 0.01 לכתף פה ושם) — הבדל שלא רואים,
+ * אבל בסיבוב חזק הוא הזיז את השיער ב-0.05 רדיוס ביחס לכובע. עם משקלים
+ * זהים השיער והכובע עוברים **אותה** מטריצה, והקיפול של `tuckUnderHat`
+ * נשמר בכל פריים של כל קליף.
+ */
+const SKULL_FROM = -0.9;
+const SKULL_FADE = -1.15;
+
+function unifySkullWeights(a: HeadAnchor) {
+  const g = a.mesh.geometry;
+  const idx = g.getAttribute("skinIndex") as THREE.BufferAttribute;
+  const w = g.getAttribute("skinWeight") as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  const mix = new Map<number, number>();
+  for (let i = 0; i < idx.count; i++) {
+    const y = v.fromArray(a.rest, i * 3).applyMatrix4(a.toHat).y;
+    if (y < SKULL_FADE) continue;
+    const t = Math.min(1, (y - SKULL_FADE) / (SKULL_FROM - SKULL_FADE));
+    mix.clear();
+    for (let k = 0; k < 4; k++) {
+      const j = idx.getComponent(i, k);
+      mix.set(j, (mix.get(j) ?? 0) + w.getComponent(i, k) * (1 - t));
+    }
+    for (const { index, weight } of a.joints) mix.set(index, (mix.get(index) ?? 0) + weight * t);
+    const top = [...mix].filter(([, x]) => x > 0).sort((p, q) => q[1] - p[1]).slice(0, 4);
+    const sum = top.reduce((s, [, x]) => s + x, 0);
+    for (let k = 0; k < 4; k++) {
+      idx.setComponent(i, k, top[k]?.[0] ?? 0);
+      w.setComponent(i, k, top[k] ? top[k][1] / sum : 0);
+    }
+  }
+  idx.needsUpdate = true;
+  w.needsUpdate = true;
+}
+
+/**
+ * הטקסטורה של סבא בלי הכיפה, לשימוש כשהוא חובש כובע.
+ *
+ * הכיפה היא **טקסטורה** על הקרקפת, לא רשת נפרדת, ומאחור היא יורדת נמוך
+ * משפת רוב הכובעים (עד −0.52 במרחב הכובע; השפות ב-−0.3 עד −0.39) — בלי
+ * זה נשאר סהר שחור בין השפה לשיער. הזזת הורטקסים שלה למעלה קיפלה את
+ * הרשת לכיס כהה, אז צובעים אותה כשיער: מוצאים את האי שלה ב-UV (טקסלים
+ * כהים מתחת לורטקסים בחלק העליון של הראש — הגבות נמוכות מ-−0.7), וממלאים
+ * אותו בצבע השיער שמסביב ועליו סיבים מריבוע שיער אמיתי (`hairPatch`).
+ * פעם אחת לסצנה, ורק בפעם הראשונה שיש כובע.
+ */
+function hairOnlyMap(a: HeadAnchor): THREE.Texture | null {
+  if (a.hairMap !== undefined) return a.hairMap;
+  a.hairMap = null;
+  const map = (a.mesh.material as THREE.MeshStandardMaterial).map;
+  const img = map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  const uv = a.mesh.geometry.getAttribute("uv");
+  if (!map || !img?.width || !uv || typeof document === "undefined") return null;
+  const W = img.width;
+  const H = img.height;
+  const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  let px: Uint8ClampedArray<ArrayBuffer>;
+  try {
+    ctx.drawImage(img, 0, 0);
+    px = ctx.getImageData(0, 0, W, H).data;
+  } catch {
+    return null;
+  }
+  const lum = (o: number) => (px[o] + px[o + 1] + px[o + 2]) / 3;
+
+  // האי של הכיפה ב-UV
+  const seeds: number[] = [];
+  let x0 = W;
+  let y0 = H;
+  let x1 = -1;
+  let y1 = -1;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < uv.count; i++) {
+    if (v.fromArray(a.rest, i * 3).applyMatrix4(a.toHat).y < -0.7) continue;
+    const x = Math.min(W - 1, Math.max(0, Math.floor(uv.getX(i) * W)));
+    const t = uv.getY(i);
+    const y = Math.min(H - 1, Math.max(0, Math.floor((map.flipY ? 1 - t : t) * H)));
+    if (lum((y * W + x) * 4) >= KIPPAH_DARK) continue;
+    seeds.push(x, y);
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  if (x1 < 0) return null;
+  // חלון העבודה: האי ועוד שוליים — להרחבת המסכה ולטבעת שמסביבה
+  const pad = Math.ceil(W / 48);
+  x0 = Math.max(0, x0 - pad);
+  y0 = Math.max(0, y0 - pad);
+  x1 = Math.min(W - 1, x1 + pad);
+  y1 = Math.min(H - 1, y1 + pad);
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+
+  // המסכה: מילוי מהטקסלים הכהים של הכיפה דרך כל מה שכהה מספיק להיות היא
+  // או השוליים המעורבבים שלה — רק מה שמחובר אליה, לא כל דבר כהה בחלון
+  const mask = new Uint8Array(bw * bh);
+  const stack: number[] = [];
+  for (let k = 0; k < seeds.length; k += 2) stack.push((seeds[k + 1] - y0) * bw + (seeds[k] - x0));
+  while (stack.length) {
+    const c = stack.pop()!;
+    if (mask[c]) continue;
+    const cx = c % bw;
+    const cy = (c - cx) / bw;
+    if (lum(((cy + y0) * W + cx + x0) * 4) >= KIPPAH_EDGE) continue;
+    mask[c] = 1;
+    if (cx > 0) stack.push(c - 1);
+    if (cx < bw - 1) stack.push(c + 1);
+    if (cy > 0) stack.push(c - bw);
+    if (cy < bh - 1) stack.push(c + bw);
+  }
+  const grow = (m: Uint8Array, passes: number) => {
+    for (let pass = 0; pass < passes; pass++) {
+      const g = m.slice();
+      for (let y = 1; y < bh - 1; y++)
+        for (let x = 1; x < bw - 1; x++) {
+          const c = y * bw + x;
+          if (m[c - 1] || m[c + 1] || m[c - bw] || m[c + bw]) g[c] = 1;
+        }
+      m = g;
+    }
+    return m;
+  };
+  // מורחבת — שלא יישאר קו מתאר כהה סביב המילוי
+  const todo = grow(mask, Math.ceil(W / 256));
+
+  // צבע השיער: הממוצע בטבעת שמסביב, רק טקסלים אפורים-בהירים (לא עור, לא חולצה כהה)
+  const near = grow(todo, Math.ceil(W / 512));
+  const ring = grow(near, Math.ceil(W / 170));
+  const ref = [0, 0, 0];
+  let n = 0;
+  for (let c = 0; c < ring.length; c++) {
+    if (!ring[c] || near[c]) continue;
+    const cx = c % bw;
+    const o = ((y0 + (c - cx) / bw) * W + x0 + cx) * 4;
+    const hi = Math.max(px[o], px[o + 1], px[o + 2]);
+    const lo = Math.min(px[o], px[o + 1], px[o + 2]);
+    if (lum(o) < 110 || hi - lo > 0.15 * hi) continue;
+    ref[0] += px[o];
+    ref[1] += px[o + 1];
+    ref[2] += px[o + 2];
+    n++;
+  }
+  if (!n) return null;
+  for (let k = 0; k < 3; k++) ref[k] /= n;
+
+  const detail = hairPatch(px, W, H, ref, { x0, y0, bw, near });
+  for (let c = 0; c < todo.length; c++) {
+    if (!todo[c]) continue;
+    const cx = c % bw;
+    const cy = (c - cx) / bw;
+    const o = ((cy + y0) * W + cx + x0) * 4;
+    const d = detail ? ((cy % HAIR_TILE) * HAIR_TILE + (cx % HAIR_TILE)) * 3 : -1;
+    for (let k = 0; k < 3; k++) px[o + k] = ref[k] + (detail ? detail[d + k] * HAIR_GAIN : 0);
+  }
+  ctx.putImageData(new ImageData(px, W, H), 0, 0);
+
+  // אותן הגדרות כמו המקור (flipY, colorSpace, wrap...) — רק מקור תמונה חדש,
+  // כי `clone()` חולק את ה-Source עם הטקסטורה המקורית
+  const hair = map.clone();
+  hair.source = new THREE.Source(canvas);
+  hair.needsUpdate = true;
+  a.hairMap = hair;
+  return hair;
+}
+/** ממוצע RGB שמתחתיו טקסל של ורטקס עליון נחשב כיפה. השיער אפור-בהיר */
+const KIPPAH_DARK = 55;
+/** בתוך האי: עד כאן כהה מספיק כדי להיות כיפה או השוליים המעורבבים שלה */
+const KIPPAH_EDGE = 120;
+
+/** צלע הריבוע של דוגמת השיער שממלאת את מקום הכיפה (טקסלים, במפה של 2048) */
+const HAIR_TILE = 128;
+/** הריבוע שנמצא חלש מהשיער שמסביב (בגלל הטשטוש בעיקר) — מחזקים את הסיבים */
+const HAIR_GAIN = 1.5;
+
+/**
+ * הסיבים בלבד (בלי הצבע) מריבוע שיער אמיתי ליד הכיפה, כאריח שחוזר בלי
+ * תפרים. מוסיפים אותו לצבע הממוצע: מילוי אחיד נראה כמו כתם מרוח, ו"גידול"
+ * מהשוליים פנימה יצא פסים ישרים עם עור ושוליים כהים מתוכם.
+ *
+ * הריבוע: הקרוב ביותר לכיפה שכל הטקסלים בו קרובים לצבע השיער ושאינו
+ * נוגע במסכה. הסיבים = הריבוע פחות טשטוש שלו; האריח = שקלול סינוס בין
+ * הריבוע לבין הריבוע מוזז בחצי, כך שהקצוות שלו נפגשים ברציפות.
+ */
+function hairPatch(
+  px: Uint8ClampedArray,
+  W: number,
+  H: number,
+  ref: number[],
+  win: { x0: number; y0: number; bw: number; near: Uint8Array }
+): Float32Array | null {
+  const P = HAIR_TILE;
+  // טבלת סכומים של "טקסל שיער" על כל המפה
+  const S = new Int32Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) {
+    let row = 0;
+    for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      const wx = x - win.x0;
+      const wy = y - win.y0;
+      const inMask = wx >= 0 && wx < win.bw && wy >= 0 && wy * win.bw < win.near.length && win.near[wy * win.bw + wx];
+      const ok =
+        !inMask &&
+        Math.abs(px[o] - ref[0]) < 60 &&
+        Math.abs(px[o + 1] - ref[1]) < 60 &&
+        Math.abs(px[o + 2] - ref[2]) < 60;
+      row += ok ? 1 : 0;
+      S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + row;
+    }
+  }
+  const cx = win.x0 + win.bw / 2;
+  const cy = win.y0 + win.near.length / win.bw / 2;
+  let best = Infinity;
+  let bx = -1;
+  let by = -1;
+  for (let y = 0; y + P <= H; y += 8)
+    for (let x = 0; x + P <= W; x += 8) {
+      const sum = S[(y + P) * (W + 1) + x + P] - S[y * (W + 1) + x + P] - S[(y + P) * (W + 1) + x] + S[y * (W + 1) + x];
+      if (sum < P * P) continue;
+      const d = (x + P / 2 - cx) ** 2 + (y + P / 2 - cy) ** 2;
+      if (d < best) [best, bx, by] = [d, x, y];
+    }
+  if (bx < 0) return null;
+
+  // הסיבים: הריבוע פחות טשטוש תיבה (25 טקסלים, מחזורי) בשני הצירים
+  const raw = new Float32Array(P * P * 3);
+  for (let y = 0; y < P; y++)
+    for (let x = 0; x < P; x++)
+      for (let k = 0; k < 3; k++) raw[(y * P + x) * 3 + k] = px[((by + y) * W + bx + x) * 4 + k];
+  const blur = raw.slice();
+  const R = 12;
+  for (const axis of [0, 1]) {
+    const src = blur.slice();
+    for (let y = 0; y < P; y++)
+      for (let x = 0; x < P; x++)
+        for (let k = 0; k < 3; k++) {
+          let acc = 0;
+          for (let t = -R; t <= R; t++) {
+            const xx = axis ? x : (x + t + P) % P;
+            const yy = axis ? (y + t + P) % P : y;
+            acc += src[(yy * P + xx) * 3 + k];
+          }
+          blur[(y * P + x) * 3 + k] = acc / (2 * R + 1);
+        }
+  }
+  const fine = raw.map((value, i) => value - blur[i]);
+  const tile = new Float32Array(P * P * 3);
+  const w1 = (i: number) => Math.sin((Math.PI * (i + 0.5)) / P) ** 2;
+  for (let y = 0; y < P; y++)
+    for (let x = 0; x < P; x++) {
+      const w = w1(x) * w1(y);
+      const o = ((y + P / 2) % P) * P + ((x + P / 2) % P);
+      for (let k = 0; k < 3; k++) tile[(y * P + x) * 3 + k] = w * fine[(y * P + x) * 3 + k] + (1 - w) * fine[o * 3 + k];
+    }
+  return tile;
 }
 
 /** "Head" או "mixamorig:Head" — לא HeadTop_End */
