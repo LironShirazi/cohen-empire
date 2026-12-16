@@ -503,11 +503,7 @@ export default function CandyGame({
             <Rule icon="warning">ברוקולי ופצצה — לא!</Rule>
             <Rule icon="heart">לב = עוד חיים</Rule>
             <Rule icon="clock">שעון = הילוך איטי</Rule>
-            {/* לפי מספר הסוכריות שנתפסו (`worldAt(caught)`), לא לפי הניקוד — זהב (3)
-                ומקרוד (2) מקדמים את הניקוד מהר יותר, ולכן "25" נראה בניקוד כמו יותר */}
-            <Rule icon="flag" className="col-span-2">
-              עולם חדש כל {WORLD_EVERY} סוכריות — לא לפי הניקוד
-            </Rule>
+            <Rule icon="flag">{WORLD_EVERY} סוכריות = עולם חדש</Rule>
           </ul>
           <p className="mt-1.5 text-xs text-on-navy-muted opacity-80">
             סוכריה שנופלת לדשא — לב פחות · גוררים באצבע · במחשב: חצים או A / D
@@ -655,15 +651,13 @@ function levelToast(level: number) {
 
 function Rule({
   icon,
-  className = "",
   children,
 }: {
   icon: "candy" | "heart" | "warning" | "crown" | "clock" | "flag";
-  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <li className={`flex items-center gap-1.5 ${className}`}>
+    <li className="flex items-center gap-1.5">
       <Icon name={icon} size={18} className="shrink-0 text-gold-lite" />
       {children}
     </li>
