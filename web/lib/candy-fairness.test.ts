@@ -271,9 +271,16 @@ describe("עולמות וכובעים", () => {
     assert.equal(normalizeHatId(null), null);
   });
 
-  it("העולם השלישי הוא «היפר כהן»", () => {
-    assert.deepEqual(WORLDS.map((w) => w.id), ["home", "shul", "grocery", "field", "barn"]);
-    assert.equal(WORLDS[2].name, "היפר כהן");
+  it("שישה עולמות: המכולת של סבא ואחריה «היפר כהן»", () => {
+    assert.deepEqual(WORLDS.map((w) => w.id), ["home", "shul", "grocery", "hyper", "field", "barn"]);
+    assert.deepEqual(WORLDS.map((w) => w.name), [
+      "הבית של סבא", "בית הכנסת", "המכולת של סבא", "היפר כהן", "השדה", "הרפת",
+    ]);
+    // כל 25 סוכריות עולם הבא; אחרי הרפת (150) — סיבוב 2 בבית
+    assert.deepEqual(worldAt(WORLD_EVERY * 3), { index: 3, lap: 1 });
+    assert.deepEqual(worldAt(WORLD_EVERY * 6 - 1), { index: 5, lap: 1 });
+    assert.deepEqual(worldAt(WORLD_EVERY * 6), { index: 0, lap: 2 });
+    assert.deepEqual(worldAt(WORLD_EVERY * 9), { index: 3, lap: 2 });
   });
 
   it("חלון התפיסה של המתכנן צר מהסל האמיתי", () => {

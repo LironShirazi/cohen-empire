@@ -157,7 +157,7 @@ export const GRANDMA = {
 /** עולם חדש כל כך הרבה סוכריות שנתפסו במשחק */
 export const WORLD_EVERY = 25;
 
-export type WorldId = "home" | "shul" | "grocery" | "field" | "barn";
+export type WorldId = "home" | "shul" | "grocery" | "hyper" | "field" | "barn";
 
 /**
  * הסדר של העולמות. אחרי הרפת חוזרים הביתה (לולאה) — סבא חוזר הביתה
@@ -167,7 +167,9 @@ export type WorldId = "home" | "shul" | "grocery" | "field" | "barn";
 export const WORLDS: { id: WorldId; name: string; sky: [string, string]; ground: string }[] = [
   { id: "home", name: "הבית של סבא", sky: ["#bfe0f7", "#fff3c4"], ground: "#8cc152" },
   { id: "shul", name: "בית הכנסת", sky: ["#f9d9a8", "#fff1d6"], ground: "#d9ccb0" },
-  { id: "grocery", name: "היפר כהן", sky: ["#a8d8f0", "#fde7c8"], ground: "#b7b2a6" },
+  { id: "grocery", name: "המכולת של סבא", sky: ["#a8d8f0", "#fde7c8"], ground: "#b7b2a6" },
+  // הסופר שסבא היה עושה בו קניות — במיתוג שלו, ירוק וצהוב
+  { id: "hyper", name: "היפר כהן", sky: ["#b6e3f4", "#fbf6c8"], ground: "#9a9d97" },
   { id: "field", name: "השדה", sky: ["#8fd0ff", "#f2f7c4"], ground: "#9fc35a" },
   { id: "barn", name: "הרפת", sky: ["#ffc9a0", "#ffeec9"], ground: "#b9a060" },
 ];

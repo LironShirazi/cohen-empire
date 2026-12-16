@@ -187,7 +187,7 @@ export default function CandyGame({
       setHud(next);
       if (next.grandma && !prev.grandma) flash("סבתא הצטרפה!");
       if (next.level > prev.level && next.level > 1 && next.level <= MAX_SPEED_LEVEL) {
-        flash(`שלב ${next.level} — סבא מאיץ!`);
+        flash(levelToast(next.level));
       }
       const base = totalBefore.current;
       const opened = hatsUnlockedBetween(base + prev.score, base + next.score);
@@ -308,21 +308,42 @@ export default function CandyGame({
     worldNow.current = world;
   }, [world]);
 
-  // כלי צילום: `/candy?debug` חושף `window.__candyDebug.world(i)` — מעבר עולם
-  // (דהייה + תווית) בלי לתפוס 25 סוכריות. תצוגה בלבד, המשחק לא יודע מזה
+  // כלי צילום: `/candy?debug` חושף את `window.__candyDebug`. תצוגה בלבד, המשחק לא יודע מזה:
+  // `world(i)` — מעבר עולם (דהייה + תווית) בלי לתפוס 25 סוכריות;
+  // `toast(level)` — טוסט "שלב N" בדיוק כמו בעליית שלב (אותו `flash`);
+  // `state()` — הניקוד, הסוכריות שנתפסו, השלב והעולם (המוצג ולפי הסוכריות)
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("debug")) return;
-    const w = window as unknown as { __candyDebug?: { world: (i: number) => void } };
+    const w = window as unknown as {
+      __candyDebug?: {
+        world: (i: number) => void;
+        toast: (level?: number) => void;
+        state: () => { score: number; caught: number; level: number; world: number; worldByCaught: number; lap: number };
+      };
+    };
     w.__candyDebug = {
       world: (i: number) => {
         const to = ((i % WORLDS.length) + WORLDS.length) % WORLDS.length;
         goWorld(worldNow.current, to, { lap: Math.floor(Math.max(0, i) / WORLDS.length) + 1 });
       },
+      toast: (level = hudRef.current.level + 1) => flash(levelToast(level)),
+      state: () => {
+        const h = hudRef.current;
+        const byCaught = worldAt(h.caught);
+        return {
+          score: h.score,
+          caught: h.caught,
+          level: h.level,
+          world: worldNow.current,
+          worldByCaught: byCaught.index,
+          lap: byCaught.lap,
+        };
+      },
     };
     return () => {
       delete w.__candyDebug;
     };
-  }, [goWorld]);
+  }, [goWorld, flash]);
 
   // אצבע/עכבר: הסל עוקב אחרי ה-x של המצביע בכל המסך
   const track = (e: React.PointerEvent) => {
@@ -464,12 +485,6 @@ export default function CandyGame({
         </p>
       ) : null}
 
-      {toast && !worldBanner ? (
-        <p className="pointer-events-none absolute inset-x-0 top-28 mx-auto w-fit rounded-full bg-yellow px-4 py-1.5 font-display text-lg text-ink shadow-card candy-pop">
-          {toast}
-        </p>
-      ) : null}
-
       {phase === "playing" && hud.score === 0 && hud.lives === START_LIVES ? (
         <p className="pointer-events-none absolute inset-x-0 bottom-[max(20px,env(safe-area-inset-bottom))] text-center text-sm font-bold text-ink/70">
           גררו את הסל ימינה ושמאלה
@@ -488,7 +503,11 @@ export default function CandyGame({
             <Rule icon="warning">ברוקולי ופצצה — לא!</Rule>
             <Rule icon="heart">לב = עוד חיים</Rule>
             <Rule icon="clock">שעון = הילוך איטי</Rule>
-            <Rule icon="flag">{WORLD_EVERY} סוכריות = עולם חדש</Rule>
+            {/* לפי מספר הסוכריות שנתפסו (`worldAt(caught)`), לא לפי הניקוד — זהב (3)
+                ומקרוד (2) מקדמים את הניקוד מהר יותר, ולכן "25" נראה בניקוד כמו יותר */}
+            <Rule icon="flag" className="col-span-2">
+              עולם חדש כל {WORLD_EVERY} סוכריות — לא לפי הניקוד
+            </Rule>
           </ul>
           <p className="mt-1.5 text-xs text-on-navy-muted opacity-80">
             סוכריה שנופלת לדשא — לב פחות · גוררים באצבע · במחשב: חצים או A / D
@@ -630,15 +649,21 @@ function HatUnlocked({ id }: { id: HatId }) {
   );
 }
 
+function levelToast(level: number) {
+  return `שלב ${level} — סבא מאיץ!`;
+}
+
 function Rule({
   icon,
+  className = "",
   children,
 }: {
   icon: "candy" | "heart" | "warning" | "crown" | "clock" | "flag";
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <li className="flex items-center gap-1.5">
+    <li className={`flex items-center gap-1.5 ${className}`}>
       <Icon name={icon} size={18} className="shrink-0 text-gold-lite" />
       {children}
     </li>
