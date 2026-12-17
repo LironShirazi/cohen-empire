@@ -187,7 +187,7 @@ export default function CandyGame({
       setHud(next);
       if (next.grandma && !prev.grandma) flash("סבתא הצטרפה!");
       if (next.level > prev.level && next.level > 1 && next.level <= MAX_SPEED_LEVEL) {
-        flash(`שלב ${next.level} — סבא מאיץ!`);
+        flash(levelToast(next.level));
       }
       const base = totalBefore.current;
       const opened = hatsUnlockedBetween(base + prev.score, base + next.score);
@@ -308,21 +308,42 @@ export default function CandyGame({
     worldNow.current = world;
   }, [world]);
 
-  // כלי צילום: `/candy?debug` חושף `window.__candyDebug.world(i)` — מעבר עולם
-  // (דהייה + תווית) בלי לתפוס 25 סוכריות. תצוגה בלבד, המשחק לא יודע מזה
+  // כלי צילום: `/candy?debug` חושף את `window.__candyDebug`. תצוגה בלבד, המשחק לא יודע מזה:
+  // `world(i)` — מעבר עולם (דהייה + תווית) בלי לתפוס 25 סוכריות;
+  // `toast(level)` — טוסט "שלב N" בדיוק כמו בעליית שלב (אותו `flash`);
+  // `state()` — הניקוד, הסוכריות שנתפסו, השלב והעולם (המוצג ולפי הסוכריות)
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("debug")) return;
-    const w = window as unknown as { __candyDebug?: { world: (i: number) => void } };
+    const w = window as unknown as {
+      __candyDebug?: {
+        world: (i: number) => void;
+        toast: (level?: number) => void;
+        state: () => { score: number; caught: number; level: number; world: number; worldByCaught: number; lap: number };
+      };
+    };
     w.__candyDebug = {
       world: (i: number) => {
         const to = ((i % WORLDS.length) + WORLDS.length) % WORLDS.length;
         goWorld(worldNow.current, to, { lap: Math.floor(Math.max(0, i) / WORLDS.length) + 1 });
       },
+      toast: (level = hudRef.current.level + 1) => flash(levelToast(level)),
+      state: () => {
+        const h = hudRef.current;
+        const byCaught = worldAt(h.caught);
+        return {
+          score: h.score,
+          caught: h.caught,
+          level: h.level,
+          world: worldNow.current,
+          worldByCaught: byCaught.index,
+          lap: byCaught.lap,
+        };
+      },
     };
     return () => {
       delete w.__candyDebug;
     };
-  }, [goWorld]);
+  }, [goWorld, flash]);
 
   // אצבע/עכבר: הסל עוקב אחרי ה-x של המצביע בכל המסך
   const track = (e: React.PointerEvent) => {
@@ -461,12 +482,6 @@ export default function CandyGame({
         <p className="pointer-events-none absolute inset-x-0 bottom-[max(56px,calc(env(safe-area-inset-bottom)+44px))] mx-auto flex w-fit items-center gap-1 rounded-full bg-[#2e86de] px-3 py-1 text-sm font-bold text-white shadow-card">
           <Icon name="clock" size={18} />
           הילוך איטי
-        </p>
-      ) : null}
-
-      {toast && !worldBanner ? (
-        <p className="pointer-events-none absolute inset-x-0 top-28 mx-auto w-fit rounded-full bg-yellow px-4 py-1.5 font-display text-lg text-ink shadow-card candy-pop">
-          {toast}
         </p>
       ) : null}
 
@@ -628,6 +643,10 @@ function HatUnlocked({ id }: { id: HatId }) {
       </span>
     </div>
   );
+}
+
+function levelToast(level: number) {
+  return `שלב ${level} — סבא מאיץ!`;
 }
 
 function Rule({

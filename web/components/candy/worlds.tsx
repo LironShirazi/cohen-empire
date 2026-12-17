@@ -66,6 +66,7 @@ function Props({ index }: { index: number }) {
   if (id === "home") return <Home />;
   if (id === "shul") return <Shul />;
   if (id === "grocery") return <Grocery />;
+  if (id === "hyper") return <Hyper />;
   if (id === "field") return <Field />;
   return <Barn />;
 }
@@ -182,6 +183,7 @@ const PATH: Record<WorldId, string> = {
   home: "#e8d5a9",
   shul: "#efe6d2",
   grocery: "#d6d1c6",
+  hyper: "#c4c7c0",
   field: "#c9a46a",
   barn: "#c4a26a",
 };
@@ -532,29 +534,66 @@ function Shul() {
   );
 }
 
-// ── 3. היפר כהן ────────────────────────────────────────────────
+// ── 3. המכולת של סבא ────────────────────────────────────────────
 
-function useSignTexture(text: string) {
-  return useMemo(() => {
+type SignStyle = { w: number; h: number; bg: string; ink: string; frame: string; size: number };
+
+const GROCERY_SIGN: SignStyle = { w: 512, h: 112, bg: "#0b2a5b", ink: "#ffd400", frame: "#ffd400", size: 74 };
+
+/**
+ * שלט על canvas (rtl). כמו שלט הכתובת בבית: הפונט נקרא מ-`--font-secular`
+ * ומצויר מחדש כשהוא נטען — בלי זה הציור הראשון יוצא לפעמים ב-Arial.
+ * הגודל יורד עד שהטקסט נכנס בשלט, כך ששם ארוך לא נחתך בקצוות.
+ */
+function useSignTexture(text: string, style: SignStyle) {
+  const tex = useMemo(() => {
     const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 112;
-    const x = c.getContext("2d")!;
-    x.fillStyle = "#0b2a5b";
-    x.fillRect(0, 0, c.width, c.height);
-    x.strokeStyle = "#ffd400";
-    x.lineWidth = 8;
-    x.strokeRect(6, 6, c.width - 12, c.height - 12);
-    x.fillStyle = "#ffd400";
-    x.font = "bold 74px 'Secular One', 'Rubik', Arial, sans-serif";
-    x.textAlign = "center";
-    x.textBaseline = "middle";
-    x.direction = "rtl";
-    x.fillText(text, c.width / 2, c.height / 2 + 4);
+    c.width = style.w;
+    c.height = style.h;
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
     return t;
-  }, [text]);
+  }, [style.w, style.h]);
+  useEffect(() => {
+    let alive = true;
+    const family = displayFont();
+    const paint = () => {
+      if (alive) paintSign(tex, text, style, family);
+    };
+    paint();
+    document.fonts
+      ?.load(`bold ${style.size}px ${family.split(",")[0]}`, text)
+      .catch(() => {})
+      .then(paint);
+    return () => {
+      alive = false;
+    };
+  }, [tex, text, style]);
+  return tex;
+}
+
+// מחוץ לרכיב: ה-React Compiler (lint) אוסר לשנות בתוך hook ערך מ-useMemo
+function paintSign(t: THREE.CanvasTexture, text: string, s: SignStyle, family: string) {
+  const c = t.image as HTMLCanvasElement;
+  const x = c.getContext("2d")!;
+  x.fillStyle = s.bg;
+  x.fillRect(0, 0, c.width, c.height);
+  x.strokeStyle = s.frame;
+  x.lineWidth = 8;
+  x.strokeRect(6, 6, c.width - 12, c.height - 12);
+  x.fillStyle = s.ink;
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.direction = "rtl";
+  let size = s.size;
+  x.font = `bold ${size}px ${family}`;
+  while (size > 30 && x.measureText(text).width > c.width - 56) {
+    size -= 2;
+    x.font = `bold ${size}px ${family}`;
+  }
+  x.fillText(text, c.width / 2, c.height / 2 + 4);
+  t.needsUpdate = true;
 }
 
 function Crate({ x, z, fruit }: { x: number; z: number; fruit: string }) {
@@ -577,7 +616,7 @@ function Crate({ x, z, fruit }: { x: number; z: number; fruit: string }) {
 }
 
 function Grocery() {
-  const sign = useSignTexture("היפר כהן");
+  const sign = useSignTexture("המכולת של סבא", GROCERY_SIGN);
   const stripes = 8;
   return (
     <group>
@@ -640,7 +679,159 @@ function Grocery() {
   );
 }
 
-// ── 4. השדה ─────────────────────────────────────────────────────
+// ── 4. היפר כהן ─────────────────────────────────────────────────
+
+/** המיתוג של הסופר: ירוק וצהוב */
+const HYPER_GREEN = "#13893f";
+const HYPER_GREEN_DARK = "#0c6a30";
+const HYPER_YELLOW = "#ffd21f";
+
+const HYPER_SIGN: SignStyle = { w: 640, h: 128, bg: HYPER_GREEN, ink: HYPER_YELLOW, frame: HYPER_YELLOW, size: 100 };
+
+/**
+ * הסופר שסבא היה עושה בו קניות: בניין רחב ונמוך עם חזית זכוכית, חגורה
+ * ירוקה ושלט צהוב-על-ירוק, סוכך כניסה, עגלות קניות וחניה מסומנת.
+ * הבניין באותו עומק כמו שאר העולמות (מאחורי סבא), והעגלות והחניה בצדדים
+ * ונמוכות — לא נכנסים לקשת של הסוכריות ולא מסתירים אותן.
+ */
+function Hyper() {
+  const sign = useSignTexture("היפר כהן", HYPER_SIGN);
+  const panes = [-2.3, -1.55, 1.55, 2.3];
+  return (
+    <group>
+      <group position={[0, 0, -8.6]}>
+        {/* קירות לבנים, פס ירוק למטה, גג ירוק */}
+        <mesh position={[0, 1.3, 0]}>
+          <boxGeometry args={[5.6, 2.6, 2.4]} />
+          <L color="#f6f4ec" />
+        </mesh>
+        <mesh position={[0, 0.15, 1.21]}>
+          <planeGeometry args={[5.6, 0.3]} />
+          <L color={HYPER_GREEN_DARK} />
+        </mesh>
+        <mesh position={[0, 2.68, 0]}>
+          <boxGeometry args={[5.8, 0.16, 2.6]} />
+          <L color={HYPER_GREEN_DARK} />
+        </mesh>
+        {/* החגורה הירוקה בראש החזית, עם פס צהוב מתחתיה */}
+        <mesh position={[0, 2.35, 1.27]}>
+          <boxGeometry args={[5.8, 0.5, 0.12]} />
+          <L color={HYPER_GREEN} />
+        </mesh>
+        <mesh position={[0, 2.07, 1.34]}>
+          <boxGeometry args={[5.8, 0.07, 0.02]} />
+          <L color={HYPER_YELLOW} />
+        </mesh>
+        {/* השלט על הגג, כמו במכולת — מעל הראש של סבא */}
+        <mesh position={[0, 3.3, 0.9]}>
+          <boxGeometry args={[4.4, 1.0, 0.1]} />
+          <L color={HYPER_YELLOW} />
+        </mesh>
+        <mesh position={[0, 3.3, 0.96]}>
+          <planeGeometry args={[4.24, 0.86]} />
+          <meshBasicMaterial map={sign} toneMapped={false} />
+        </mesh>
+        {/* חזית זכוכית */}
+        {panes.map((x) => (
+          <mesh key={x} position={[x, 1.1, 1.21]}>
+            <planeGeometry args={[0.66, 1.4]} />
+            <L color="#a9d9ef" />
+          </mesh>
+        ))}
+        {/* דלתות אוטומטיות במסגרת צהובה */}
+        <mesh position={[0, 0.9, 1.205]}>
+          <planeGeometry args={[1.6, 1.8]} />
+          <L color={HYPER_YELLOW} />
+        </mesh>
+        {[-0.37, 0.37].map((x) => (
+          <mesh key={x} position={[x, 0.84, 1.21]}>
+            <planeGeometry args={[0.68, 1.6]} />
+            <L color="#7fb8d6" />
+          </mesh>
+        ))}
+        {/* סוכך הכניסה: גג ירוק עם שפה צהובה על שני עמודים */}
+        <mesh position={[0, 1.92, 1.75]}>
+          <boxGeometry args={[2.1, 0.08, 1.1]} />
+          <L color={HYPER_GREEN} />
+        </mesh>
+        <mesh position={[0, 1.92, 2.31]}>
+          <boxGeometry args={[2.1, 0.14, 0.04]} />
+          <L color={HYPER_YELLOW} />
+        </mesh>
+        {[-0.95, 0.95].map((x) => (
+          <mesh key={x} position={[x, 0.94, 2.2]}>
+            <cylinderGeometry args={[0.045, 0.045, 1.88, 8]} />
+            <L color="#e9ebe6" />
+          </mesh>
+        ))}
+      </group>
+      {/* חניה: קווים לבנים בשני הצדדים, רחוק מהשביל */}
+      {[-1, 1].map((side) =>
+        [0, 1, 2].map((i) => (
+          <mesh key={`${side}${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[side * (2.3 + i * 0.95), 0.01, -5.4]}>
+            <planeGeometry args={[0.07, 1.7]} />
+            <meshBasicMaterial color="#f4f4ef" />
+          </mesh>
+        ))
+      )}
+      <Cart x={-2.35} z={-5.4} r={0.5} />
+      <Cart x={-2.9} z={-6.0} r={0.35} />
+      <Cart x={2.6} z={-5.1} r={-0.6} />
+      {/* עמוד המותג: ירוק עם עיגול צהוב */}
+      <group position={[3.55, 0, -7.0]}>
+        <mesh position={[0, 1.6, 0]}>
+          <boxGeometry args={[0.5, 3.2, 0.3]} />
+          <L color={HYPER_GREEN} />
+        </mesh>
+        <mesh position={[0, 2.7, 0.16]}>
+          <circleGeometry args={[0.2, 20]} />
+          <L color={HYPER_YELLOW} />
+        </mesh>
+        <mesh position={[0, 2.1, 0.16]}>
+          <planeGeometry args={[0.36, 0.08]} />
+          <L color={HYPER_YELLOW} />
+        </mesh>
+      </group>
+      <Tree x={-3.9} z={-7.4} s={0.85} />
+    </group>
+  );
+}
+
+/** עגלת קניות: סל רשת, ידית ירוקה, ארבעה גלגלים */
+function Cart({ x, z, r }: { x: number; z: number; r: number }) {
+  return (
+    <group position={[x, 0, z]} rotation={[0, r, 0]}>
+      <mesh position={[0, 0.62, 0]}>
+        <boxGeometry args={[0.62, 0.4, 0.42]} />
+        <meshBasicMaterial color="#8d939a" wireframe />
+      </mesh>
+      <mesh position={[0, 0.44, 0]}>
+        <boxGeometry args={[0.6, 0.03, 0.4]} />
+        <L color="#a7adb3" />
+      </mesh>
+      <mesh position={[0.34, 0.84, 0]}>
+        <boxGeometry args={[0.05, 0.05, 0.46]} />
+        <L color={HYPER_GREEN} />
+      </mesh>
+      {[-0.24, 0.24].map((wx) =>
+        [-0.15, 0.15].map((wz) => (
+          <mesh key={`${wx}${wz}`} position={[wx, 0.06, wz]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.06, 0.06, 0.04, 10]} />
+            <L color="#2a2a2e" />
+          </mesh>
+        ))
+      )}
+      {[-0.24, 0.24].map((wx) => (
+        <mesh key={wx} position={[wx, 0.26, 0]}>
+          <boxGeometry args={[0.03, 0.36, 0.3]} />
+          <L color="#a7adb3" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+// ── 5. השדה ─────────────────────────────────────────────────────
 
 function Field() {
   return (
@@ -728,7 +919,7 @@ function Tractor() {
   );
 }
 
-// ── 5. הרפת ─────────────────────────────────────────────────────
+// ── 6. הרפת ─────────────────────────────────────────────────────
 
 function Barn() {
   const roof = useMemo(() => {
