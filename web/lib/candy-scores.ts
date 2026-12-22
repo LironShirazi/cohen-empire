@@ -124,3 +124,40 @@ export function recordLocalBest(score: number): number {
     return 0;
   }
 }
+
+// ── סך הנקודות (פותח כובעים) ─────────────────────────────────────
+
+const TOTAL_PAGE = 1000;
+const TOTAL_MAX_PAGES = 20;
+
+/**
+ * סך כל הנקודות של המשתמש בלוח. ה-select פתוח לכולם (0037), ולכן מסננים
+ * לפי `user_id` שלו. PostgREST מחזיר עד 1000 שורות — מדפדפים.
+ * `null` = אין לוח (מיגרציה חסרה / שגיאה) — אז נשענים על המכשיר בלבד.
+ */
+export async function fetchMyTotalPoints(userId: string): Promise<number | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    let total = 0;
+    for (let page = 0; page < TOTAL_MAX_PAGES; page++) {
+      const from = page * TOTAL_PAGE;
+      const { data, error } = await createClient()
+        .from("candy_scores")
+        .select("score")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true })
+        .range(from, from + TOTAL_PAGE - 1);
+      if (error) {
+        if (!isMissing(error)) console.error("candy total", error);
+        return null;
+      }
+      const rows = (data ?? []) as { score: number }[];
+      for (const r of rows) total += Math.max(0, Number(r.score) || 0);
+      if (rows.length < TOTAL_PAGE) break;
+    }
+    return total;
+  } catch (e) {
+    console.error("candy total", e);
+    return null;
+  }
+}

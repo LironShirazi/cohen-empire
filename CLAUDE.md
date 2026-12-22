@@ -1050,7 +1050,7 @@ web/components/admin/create-test-race-form.tsx
 ```
 web/app/candy/page.tsx                  הראוט — פתוח לכולם
 web/components/candy/                   המשחק (R3F) — נטען רק דרך candy-loader.tsx
-web/lib/candy-engine.ts · candy-scores.ts
+web/lib/candy-engine.ts · candy-scores.ts · candy-config.ts · candy-fairness.ts · candy-hats.ts
 supabase/migrations/0037_candy_game_scores.sql
 ```
 
@@ -1058,6 +1058,14 @@ supabase/migrations/0037_candy_game_scores.sql
 (Rodin, meshopt + WebP, חמישה קליפים: idle/throw/celebrate/sad/happy); בלעדיו —
 סבא-הפרימיטיבים. הפירוט המלא — איך הקובץ נבנה, תזמון הזריקה (`GLB_THROW`)
 ומאיפה הסוכריה יוצאת — ב-[docs/candy-game.md](docs/candy-game.md).
+
+⚠️ **סבא-הפרימיטיבים הוא גיבוי לשגיאה בלבד** — בזמן הטעינה לא מצויר אף סבא,
+ו"מתחילים" נעול על «טוען את סבא…» עד שה-.glb על המסך (`onStatus` ב-`grandpa.tsx`).
+
+**v2:** כובעים לפי סך הנקודות (localStorage + סכום השורות שלי ב-`candy_scores`, בלי
+מיגרציה), עקומת קושי במדרגות, לב/פצצה/שעון, שישה עולמות כל 25 סוכריות, ומתכנן
+הוגנות שמבטיח שכל מה שבאוויר ניתן לתפיסה. **כל הכיוונונים ב-`lib/candy-config.ts`**,
+והבדיקות ב-`lib/candy-fairness.test.ts` (`npm test`).
 
 ⚠️ **meshopt ולא Draco** — `useGLTF(..., false, true)`, בלי מפענח מ-CDN.
 

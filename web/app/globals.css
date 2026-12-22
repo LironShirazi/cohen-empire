@@ -786,9 +786,138 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     transform: scale(1.25);
   }
 }
+/* סוכריה של סבתא (+2): עולה מעט ונעלמת — עדין, לא עוד טוסט */
+.candy-bonus {
+  animation: candy-bonus 0.9s ease-out both;
+}
+@keyframes candy-bonus {
+  0% {
+    transform: translateY(6px) scale(0.8);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(0) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-14px) scale(1);
+    opacity: 0;
+  }
+}
+/* מעבר עולם במשחק הסוכריות: השמיים הקודמים דוהים מעל החדשים (בלי הבזק).
+   המשך מגיע inline (SKY_FADE_MS), והתפאורה דוהה במקביל בתוך הקנבס */
+.candy-sky-out {
+  animation: candy-sky-out 1.3s ease-in-out forwards;
+}
+@keyframes candy-sky-out {
+  to {
+    opacity: 0;
+  }
+}
+/* תווית קטנה (שם העולם, טוסט): נכנסת, מחכה ויוצאת בדהייה — כל החיים
+   שלה באנימציה אחת, והמשך מגיע inline כדי להתאים לטיימר */
+.candy-note {
+  animation: candy-note 2s ease-out both;
+}
+@keyframes candy-note {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  14%,
+  80% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+.candy-soft-in {
+  animation: candy-fade-in 0.35s ease-out both;
+}
+@keyframes candy-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+/* מסכי פתיחה/הפסקה/סיום: הרקע מתעמעם בהדרגה והכרטיס צף מעט למעלה */
+.candy-overlay {
+  animation: candy-fade-in 0.32s ease-out both;
+}
+.candy-overlay > .candy-card {
+  animation: candy-card-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes candy-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+.candy-overlay-out {
+  animation: candy-fade-out 0.24s ease-in forwards;
+}
+.candy-overlay-out > .candy-card {
+  animation: candy-card-out 0.24s ease-in forwards;
+}
+@keyframes candy-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes candy-note-still {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  85% {
+    opacity: 1;
+  }
+}
+@keyframes candy-card-out {
+  to {
+    transform: translateY(8px) scale(0.985);
+  }
+}
+/* כובע חדש: קופץ פנימה ומתנדנד */
+.candy-unlock {
+  animation: candy-unlock 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes candy-unlock {
+  0% {
+    transform: scale(0.2) rotate(-25deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .candy-arrow-nudge,
-  .candy-pop {
+  .candy-pop,
+  .candy-unlock {
+    animation: none;
+  }
+  .candy-bonus {
+    animation-duration: 0.01s;
+  }
+  /* בלי תזוזה — רק דהייה, וקצרה יותר */
+  .candy-sky-out {
+    animation-duration: 0.5s !important;
+  }
+  .candy-note {
+    animation-name: candy-note-still;
+  }
+  .candy-overlay > .candy-card {
+    animation: candy-fade-in 0.2s ease-out both;
+  }
+  .candy-overlay-out > .candy-card {
     animation: none;
   }
 }
