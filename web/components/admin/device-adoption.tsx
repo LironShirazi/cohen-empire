@@ -9,10 +9,12 @@ import type { DeviceAdoption } from "@/lib/supabase/types";
  * רכיב שרת, כמו שאר `/admin/stats`. לא תלוי בטווח הימים: זה מצב
  * נוכחי, לא כניסות — מי שהתקין לפני שנה עדיין מותקן.
  *
- * ⚠️ "מסך הבית" נרשם רק כשהאפליקציה **נפתחת** כמותקנת, ומיגרציה 0036
- * היא נקודת ההתחלה — מי שהתקין קודם יופיע אחרי הפתיחה הבאה. התראות
- * באייפון אפשריות רק מאפליקציה מותקנת, ולכן מנוי מאייפון נספר גם
- * כהתקנה.
+ * ⚠️ "מסך הבית" נרשם כשהאפליקציה **נפתחת** כמותקנת (0036), ובאנדרואיד
+ * גם ברגע ההתקנה או כשכרום מזהה שהיא מותקנת (0038, `opened = false`).
+ * מי שהתקין לפני כן יופיע אחרי הכניסה הבאה. התראות באייפון אפשריות רק
+ * מאפליקציה מותקנת, ולכן מנוי מאייפון נספר גם כהתקנה — **ובאנדרואיד
+ * לא**: שם התראות עובדות מכרום בלי התקנה, ו"התראות בלי מסך הבית" הוא
+ * מצב תקין ולא באג במדידה.
  */
 export function DeviceAdoptionCard({ rows }: { rows: DeviceAdoption | null }) {
   if (!rows) {
@@ -33,6 +35,20 @@ export function DeviceAdoptionCard({ rows }: { rows: DeviceAdoption | null }) {
   const missing = people.filter((p) => !p.installed);
   const notified = people.filter((p) => p.notified).length;
 
+  // על אילו מכשירים — "אנדרואיד 3 · אייפון 5". אדם נספר פעם אחת לכל פלטפורמה
+  const byPlatform = new Map<string, number>();
+  for (const person of installed) {
+    const kinds = new Set([
+      ...person.installs.map((d) => platform(d.user_agent)),
+      ...person.push.filter((d) => isIos(d.user_agent)).map((d) => platform(d.user_agent)),
+    ]);
+    for (const kind of kinds) byPlatform.set(kind, (byPlatform.get(kind) ?? 0) + 1);
+  }
+  const platformLine = [...byPlatform]
+    .sort((a, b) => b[1] - a[1])
+    .map(([kind, count]) => `${kind} ${count.toLocaleString("he-IL")}`)
+    .join(" · ");
+
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -41,6 +57,10 @@ export function DeviceAdoptionCard({ rows }: { rows: DeviceAdoption | null }) {
           מתוך {people.length} בני משפחה שהתחברו · {notified} הפעילו התראות
         </span>
       </div>
+
+      {platformLine ? (
+        <p className="-mt-1 text-small text-muted">על מסך הבית: {platformLine}</p>
+      ) : null}
 
       <PeopleGroup
         icon="home"
@@ -54,6 +74,10 @@ export function DeviceAdoptionCard({ rows }: { rows: DeviceAdoption | null }) {
         people={missing}
         empty="כולם כבר הוסיפו."
       />
+      <p className="text-small text-muted">
+        באנדרואיד התראות עובדות גם מהדפדפן בלי התקנה, ולכן אפשר לראות שם
+        &quot;התראות&quot; גם אצל מי שלא הוסיף למסך הבית.
+      </p>
     </Card>
   );
 }
@@ -147,9 +171,17 @@ function unique(list: string[]) {
 
 function details(person: DeviceAdoption[number]): string {
   const parts: string[] = [];
-  if (person.installs.length > 0) {
+  // `opened` חסר לפני 0038 — אז כל התקנה היא פתיחה
+  const opened = person.installs.filter((d) => d.opened !== false);
+  const notOpened = person.installs.filter((d) => d.opened === false);
+  if (opened.length > 0) {
     parts.push(
-      `מותקן: ${unique(person.installs.map((d) => platform(d.user_agent)))} · נפתח ${dayLabel(person.installs[0].last_seen)}`
+      `מותקן: ${unique(opened.map((d) => platform(d.user_agent)))} · נפתח ${dayLabel(opened[0].last_seen)}`
+    );
+  }
+  if (notOpened.length > 0) {
+    parts.push(
+      `הותקן ב${unique(notOpened.map((d) => platform(d.user_agent)))} · עוד לא נפתח מהאייקון`
     );
   }
   if (person.push.length > 0) {
@@ -162,6 +194,13 @@ function details(person: DeviceAdoption[number]): string {
     parts.push(
       `התראות: ${unique(person.push.map((d) => platform(d.user_agent)))}${what ? ` (${what})` : ""}`
     );
+  }
+  if (
+    person.installs.length === 0 &&
+    person.push.length > 0 &&
+    person.push.every((d) => platform(d.user_agent) !== "אייפון")
+  ) {
+    parts.push("מהדפדפן, בלי התקנה");
   }
   return parts.length > 0 ? parts.join(" · ") : "עוד לא התקין ולא הפעיל התראות";
 }
