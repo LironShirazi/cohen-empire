@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
 import { useConfirm } from "@/components/ui/confirm";
 import { startNavProgress } from "@/components/ui/navigation-progress";
-import { RecipeImage, StepNumber, rb } from "@/components/recipes/rb";
+import { RecipeImage, rb } from "@/components/recipes/rb";
 import { createClient } from "@/lib/supabase/client";
 import { RECIPE_LIMITS } from "@/lib/recipes";
 import { deleteRecipeFiles } from "@/lib/recipe-actions";
@@ -14,7 +14,7 @@ import type { RecipeDetail } from "@/lib/recipes-data";
 
 /**
  * דף מתכון (7b) — סדר קבוע מלמעלה למטה: תמונה, שם, של מי (ובקטן —
- * מי הוסיף), רכיבים, שלבים ממוספרים (שניהם עם סימון וי), ובסוף שאלות.
+ * מי הוסיף), רכיבים, שלבי ההכנה (שניהם עם סימון וי), ובסוף שאלות.
  *
  * "כתב גדול" מגדיל את גוף המתכון מ-18 ל-22px — למי שמבשל עם הטלפון
  * על השיש ומתקשה לקרוא. הסימון של רכיבים הוא מקומי בלבד: הוא עוזר
@@ -163,7 +163,11 @@ export function RecipeView({
               key={i}
               className="group flex cursor-pointer gap-3.5 border-b border-rb-line py-3 has-checked:text-rb-muted"
             >
-              <StepNumber n={i + 1} />
+              <input
+                type="checkbox"
+                aria-label={`שלב ${i + 1} בוצע`}
+                className="mt-1 size-[26px] flex-none accent-rb-green"
+              />
               <div className="min-w-0 flex-1 whitespace-pre-line">
                 <span className="group-has-checked:line-through">{step.text}</span>
                 {step.image_url ? (
@@ -176,11 +180,6 @@ export function RecipeView({
                   />
                 ) : null}
               </div>
-              <input
-                type="checkbox"
-                aria-label={`שלב ${i + 1} בוצע`}
-                className="mt-1 size-[26px] flex-none accent-rb-green"
-              />
             </label>
           ))}
 
